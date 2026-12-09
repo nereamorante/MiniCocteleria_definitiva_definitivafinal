@@ -33,49 +33,53 @@ editor:
   markdown: 
     wrap: 72
 ---
-
 # Planteamiento del problema
 
 Una coctelería especializada en catering para eventos privados necesita
 renovar por completo su propuesta de servicio. Hasta ahora, el equipo de
-barra trabajaba con un recetarioi clásico muy extenso, lo que les
+barra trabajaba con un recetario clásico muy extenso, lo que les
 obligaba a comprar y transportar decenas de botellas diferentes para
 cada celebración. Muchas de ellas apenas se utilizaban una o dos veces
 durante toda la noche, disparando los costes de compra, el espacio de
-almacenamiennto y el desperdicio de producto abierto.
+almacenamiento y el desperdicio de producto abierto.
 
-Para profesioinalizaar su operativa sin perder calidad ni variedad para
-los invitados, el responsable del local se platea diseñar una carta
+Para mejorar su operativa sin perder calidad ni variedad para
+los invitados, el responsable del local se plantea diseñar una carta
 cerrada, atractiva y rentable a partir de un manual profesional de
 coctelería clásica. Sin embargo, para que el servicio funcione con
-precisión, se necesitan resolver las siguientes cuestiones:
+precisión, necesita resolver las siguientes cuestiones:
 
-- **Diseñar una barra mínima coherente:** En primer lugar, se debe
-  analizar todo el recetario para descubrir qué combinaciones de bebidas
+- **Diseñar una barra mínima coherente y variada:** En primer lugar, se
+  debe analizar todo el recetario para descubrir qué grupos de bebidas
   comparten entre sí los mismos destilados base, licores y mezcladores.
-  El objetivo es agrupar los cócteles por afinidad de ingredientes y
-  seleccionar una carta compacta que ofrezca variedad al cliente
-  utilizando el menor número posible de botellas distintas.
+  El objetivo es organizar los cócteles en familias por afinidad de
+  ingredientes y seleccionar una carta compacta que combine varias
+  familias distintas para ofrecer variedad real al cliente, pero
+  utilizando el menor número posible de botellas diferentes.
 
-- **Calcular la capacidad máxima de servicio y anticipar roturas de
-  inventario:** Una vez decidida esta carta de cócteles y fijada una
-  dotación inicial realista de botellas disponibles para un evento, el
-  gerente necesita saber exactamente cuántas copas totales podrá servir
-  como máximo. Este cálculo debe respetar tanto la cantidad exacta de
-  líquido que lleva cada receta como la demanda máxima esperada de cada
-  cóctel, permitiendo identificar de antemano qué botellas se agotarán
-  primero y frenarán el ritmo de la barra.
+- **Calcular la capacidad de servicio y ajustar la compra de
+  destilados:** Una vez decidida esta carta y fijada una dotación
+  inicial de botellas para un evento, el gerente necesita saber
+  exactamente cuántas copas totales podrá servir como máximo centrándose
+  en los destilados principales, que son el recurso más costoso de la
+  barra. Este cálculo debe respetar tanto la cantidad exacta de líquido
+  que lleva cada receta como la demanda máxima esperada de cada cóctel.
+  Así podrá identificar de antemano qué botellas se agotarán primero
+  frenando el ritmo del servicio y calcular cuántas botellas de cada
+  destilado conviene comprar realmente para cubrir toda la noche sin
+  acumular sobrantes innecesarios.
 
 - **Gestionar imprevistos en tiempo real y ofrecer alternativas sin
-  alcohol:** Finalmente, durante el evento es habitual que alguna bebida
-  estrella se agote antes de tiempo o que algunos invitador soliciten
+  alcohol:** Finalmente, incluso con un pedido bien dimensionado,
+  durante el evento es habitual que un pico de consumo agote antes de
+  tiempo alguna bebida estrella o que algunos invitados soliciten
   adaptar un cóctel de la carta a una versión sin alcohol. Para que los
   cocteleros no tengan que improvisar ni romper el equilibrio de
   sabores, el local necesita contar con un criterio rápido y objetivo
-  que indique qué ingrediente disponible en la barra puede sustituir
-  mejor al que falta, o al destilado principal, manteniendo intacta la
-  armonía con el resto de mezcladores de la receta original.
-
+  que indique qué ingrediente disponible puede sustituir mejor al
+  destilado que falta, manteniendo intacta la armonía con el resto de
+  mezcladores de la receta original.
+  
 # Justificación de originalidad y diferenciación del problema logístico
 
 El problema planteado difiere de los modelos clásicos de transporte o
