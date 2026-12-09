@@ -368,7 +368,7 @@ $c_{ij} \in \mathbb{Z}_{\ge 0}$ se especifican como:
     máximo de dosis completas disponibles en el inventario inicial:
     $$c_{sb} = \left\lfloor \frac{N_{\text{bot}} \cdot V_{\text{bot}}}{\bar{d}_b} \right\rfloor \in \mathbb{Z}_{>0}$$
     siendo $N_{\text{bot}} = 2$ botellas y
-    $V_{\text{bot}} = 26,36\text{ oz}$ ($750\text{ ml}$).
+    $V_{\text{bot}} = 25,36\text{ oz}$ ($750\text{ ml}$).
 2.  **Arcos de compatibilidad (**$U_2$): Para cada cóctel $r \in R$,
     existe un único arco dirigido $(b, r) \in U_2$ desde su base
     principal $b = \text{base}(r)$ con capacidad no restrictiva
@@ -500,7 +500,7 @@ vértices, las aristas y sus pesos a partir de los datos crudos:
     la red y se selecciona el subgrafo inducido de mayor tamaño
     ($G_{gc}$).
 
-### 6.2. Implementación en Python: construcción de $G$ y $G_{gc}$
+## Implementación en Python: construcción de $G$ y $G_{gc}$
 
 El siguiente bloque de código ejecuta íntegramente la lectura de datos,
 la depuración de recetas, la generación del grafo valorado $G$ y la
@@ -508,8 +508,8 @@ extracción de la componente conexa gigante $G_{gc}$:
 
 ```{python}
 #| label: chunk1-construccion-grafo
-#| echo: false
-#| output: false
+#| echo: true
+#| output: true
 
 import math
 import pandas as pd
@@ -579,3 +579,857 @@ pct_gc = (n_gc / n_G) * 100
 n_perif = n_G - n_gc
 m_perif = m_G - m_gc
 ```
+
+## Propiedades estructurales de la red construida
+
+A partir de las `{python} n_validas` recetas válidas retenidas tras la limpieza, el script evalúa los `{python} f"{pares_posibles:,}".replace(",", ".")` pares posibles y construye la red de afinidad $G$ junto con su componente conexa gigante $G_{gc}$. La siguiente tabla resume las métricas topológicas resultantes:
+
+```{python}
+#| label: tbl-resumen-grafo
+#| tbl-cap: "Resumen estructural del grafo completo $G$ y de la componente conexa gigante $G_{gc}$."
+#| echo: false
+
+from IPython.display import Markdown
+
+tamanos_perif = [len(c) for c in componentes[1:]]
+
+tabla_md = f"""
+| Métrica topológica | Grafo conectado ($G$) | Componente gigante ($G_{{gc}}$) |
+|:---|---:|---:|
+| **Vértices (cócteles)** | {n_G:,} | {n_gc:,} ({pct_gc:.1f} %) |
+| **Aristas (enlaces $\\ge 2$ ing.)** | {m_G:,} | {m_gc:,} |
+| **Densidad de la red** | {dens_G:.2f} % | {dens_gc:.2f} % |
+| **Componentes conexas** | {num_comp} | 1 (estrictamente conexo) |
+| **Nodos aislados / descartados** | {n_aislados} aislados | {n_perif} en {num_comp - 1} islas periféricas |
+""".replace(",", ".")
+
+Markdown(tabla_md)
+```
+
+El umbral de dispersión (`min_compartidos = 2`) mantiene la densidad en un **`{python} f"{dens_G:.2f}".replace(".", ",")` %**, evitando un grafo casi completo saturado por coincidencias triviales de un único mezclador. Asimismo, la extracción de $G_{gc}$ concentra el **`{python} f"{pct_gc:.1f}".replace(".", ",")` %** de los cócteles conectados y descarta únicamente `{python} num_comp - 1` pequeños grupos aislados de entre 2 y 4 recetas, garantizando la conectividad estricta exigida por el algoritmo de Kruskal en la Fase 1.
+
+La @fig-grafo-antes-mst muestra la radiografía de $G_{gc}$ antes de aplicar ningún algoritmo de particionado. Se resaltan en rojo las 50 aristas de mayor distancia de Jaccard ($\delta \ge 0{,}80$), correspondientes a parejas de cócteles largos que apenas coinciden en dos ingredientes comunes y que ilustran por qué resulta inviable segmentar una red de más de 11.000 enlaces a simple vista.
+
+```{python}
+#| label: fig-grafo-antes-mst
+#| fig-cap: "Grafo original $G_{gc}$ antes del MST (814 nodos, 11.337 aristas), con las 50 aristas de mayor distancia de Jaccard resaltadas en rojo."
+#| echo: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+
+# Disposición espacial ponderada por similitud (mayor similitud = mayor atracción)
+pos_orig = nx.spring_layout(G_gc, weight="similitud", seed=42, k=0.15, iterations=40)
+
+TOP_N = 50
+aristas_por_peso = sorted(G_gc.edges(data=True), key=lambda x: x[2]["weight"], reverse=True)
+aristas_pesadas = [(u, v) for u, v, _ in aristas_por_peso[:TOP_N]]
+aristas_resto = [(u, v) for u, v, _ in aristas_por_peso[TOP_N:]]
+umbral_peso = aristas_por_peso[TOP_N - 1][2]["weight"]
+
+fig, ax = plt.subplots(figsize=(10, 7.5))
+
+nx.draw_networkx_edges(
+    G_gc, pos_orig, edgelist=aristas_resto,
+    edge_color="#94a3b8", width=0.3, alpha=0.12, ax=ax
+)
+nx.draw_networkx_edges(
+    G_gc, pos_orig, edgelist=aristas_pesadas,
+    edge_color="#dc2626", width=1.6, alpha=0.85, ax=ax
+)
+nx.draw_networkx_nodes(
+    G_gc, pos_orig, node_size=18, node_color="#1d4ed8", alpha=0.85, ax=ax
+)
+
+leyenda = [
+    mpatches.Patch(color="#dc2626", label=f"Top {TOP_N} aristas de mayor peso ($\\delta \\geq$ {umbral_peso:.2f})"),
+    mpatches.Patch(color="#94a3b8", label=f"Resto de aristas ({len(aristas_resto):,})".replace(",", ".")),
+    mpatches.Patch(color="#1d4ed8", label=f"Cócteles ({n_gc} nodos)")
+]
+ax.legend(handles=leyenda, loc="lower right", fontsize=9, frameon=True)
+ax.set_title(
+    f"Grafo original $G_{{gc}}$ antes del MST ({n_gc} nodos, {m_gc:,} aristas)".replace(",", "."),
+    fontsize=12, fontweight="bold"
+)
+ax.axis("off")
+plt.tight_layout()
+plt.show()
+```
+
+## Automatización e integración entre fases
+
+La arquitectura en Python se ha diseñado como un flujo encadenado sin intervención manual entre etapas:
+
+1. **De la Fase 1 a la Fase 2:** La comunidad óptima detectada sobre $G_{gc}$ alimenta automáticamente la extracción de los 15 cócteles de mayor grado interno, el cálculo de sus dosis medias reales en onzas y la construcción del digrafo dirigido por capas $G' = (V', U', \mathbf{c})$.
+2. **De la Fase 2 a la Fase 3:** El primer arco de suministro $(s, b)$ saturado en el corte mínimo $w^+(N^*)$ identifica de manera automática el ingrediente crítico agotado $g$ y dispara la búsqueda de sustitutos funcionales y sin alcohol sobre el grafo auxiliar de co-ocurrencia de ingredientes $G_{\text{ing}}$.
+
+
+# Resolución exacta paso a paso y resultados
+
+## Fase 1: Segmentación de la carta mediante MST y auditoría con Louvain
+
+### Obtención del Árbol Soporte de Mínimo Peso y partición primaria
+
+En primer lugar, se aplica el algoritmo de Kruskal sobre la componente conexa gigante $G_{gc}$ utilizando como peso de arista la distancia de Jaccard $\delta(u, v)$. A continuación, siguiendo el procedimiento de agrupamiento jerárquico basado en el árbol mínimo (Sección 6.7), se ordenan las aristas del árbol de mayor a menor peso y se suprimen las $K - 1 = 7$ aristas más pesadas para dividir la red en $K = 8$ familias disjuntas. Por último, se ejecuta el algoritmo de Louvain sobre $G_{gc}$ ponderado por similitud ($w_{uv} = 1 - \delta(u, v)$) con el fin de auditar la calidad de la partición mediante la modularidad $Q$ y extraer la carta reducida de 15 cócteles.
+
+```{python}
+#| label: chunk2-fase1-mst-louvain
+#| echo: false
+#| output: false
+
+import networkx as nx
+
+# 1. Árbol Soporte de Mínimo Peso (MST) mediante Kruskal
+T = nx.minimum_spanning_tree(G_gc, weight="weight", algorithm="kruskal")
+n_aristas_mst = T.number_of_edges()
+peso_total_mst = T.size(weight="weight")
+
+# 2. Partición primaria en K = 8 familias eliminando las K - 1 aristas más pesadas
+K = 8
+aristas_ordenadas = sorted(T.edges(data=True), key=lambda x: x[2]["weight"], reverse=True)
+aristas_cortadas = aristas_ordenadas[:K - 1]
+pesos_cortados = [round(d["weight"], 3) for _, _, d in aristas_cortadas]
+
+T_cut = T.copy()
+for u, v, _ in aristas_cortadas:
+    T_cut.remove_edge(u, v)
+
+clusters_mst = sorted(nx.connected_components(T_cut), key=len, reverse=True)
+
+# 3. Auditoría mediante Modularidad Q (algoritmo de Louvain)
+comunidades_louvain = nx.community.louvain_communities(G_gc, weight="similitud", seed=42)
+comunidades_louvain = sorted(comunidades_louvain, key=len, reverse=True)
+
+modularidad_louvain = nx.community.modularity(G_gc, comunidades_louvain, weight="similitud")
+modularidad_mst = nx.community.modularity(G_gc, clusters_mst, weight="similitud")
+
+# 4. Selección de la carta reducida (15 cócteles más centrales de la Comunidad 4)
+comunidad_elegida = comunidades_louvain[3]
+subgrafo_com = G_gc.subgraph(comunidad_elegida)
+carta_grados = sorted(subgrafo_com.degree(), key=lambda x: x[1], reverse=True)[:15]
+carta_reducida = [nombre for nombre, _ in carta_grados]
+
+# Métricas auxiliares para el texto
+n_mst_1 = len(clusters_mst[0])
+bot_mst_1 = len(set().union(*(recetas[c] for c in clusters_mst[0])))
+n_com4 = len(comunidad_elegida)
+bot_com4 = len(set().union(*(recetas[c] for c in comunidad_elegida)))
+ratio_com4 = n_com4 / bot_com4
+```
+
+El algoritmo de Kruskal devuelve un árbol soporte $T$ con exactamente $n - 1 =$ `{python} n_aristas_mst` aristas y un peso acumulado total de `{python} f"{peso_total_mst:.4f}".replace(".", ",")`. Para obtener las 8 familias se cortan las 7 aristas de mayor distancia de Jaccard, cuyos pesos son `{python} ", ".join(f"{p:.3f}".replace(".", ",") for p in pesos_cortados)`.
+
+En este punto se confirma empíricamente el problema de no unicidad por empates de peso (Sección 6.7.1): cinco de las siete aristas eliminadas tienen exactamente el mismo peso ($0{,}800$) y las dos restantes coinciden en $0{,}778$. Esto ocurre porque muchas recetas de cinco o seis ingredientes comparten únicamente dos elementos con el resto del catálogo, generando múltiples enlaces con idéntica distancia de Jaccard. La @tbl-fase1-mst recoge el tamaño, el número de botellas distintas necesarias y el ratio cócteles/botella de cada familia resultante tras el corte.
+
+```{python}
+#| label: tbl-fase1-mst
+#| tbl-cap: "Composición de las $K = 8$ familias obtenidas mediante el corte directo del MST."
+#| echo: false
+
+from IPython.display import Markdown
+
+filas_mst = []
+for i, cl in enumerate(clusters_mst, 1):
+    botellas = set().union(*(recetas[c] for c in cl))
+    ratio = len(cl) / len(botellas)
+    filas_mst.append(
+        f"| Familia MST {i} | {len(cl)} | {len(botellas)} | {ratio:.2f} |".replace(".", ",")
+    )
+
+tabla_mst_md = (
+    "| Familia | Cócteles | Botellas distintas | Ratio cócteles/botella |\n"
+    "|:---|---:|---:|---:|\n"
+    + "\n".join(filas_mst)
+)
+Markdown(tabla_mst_md)
+```
+
+Como se observa en la @tbl-fase1-mst, la regla primaria de corte del MST sufre de forma acusada el **efecto cadena** (*single-linkage*). En lugar de dividir el catálogo en familias equilibradas de barra, la eliminación de las 7 aristas más pesadas únicamente desprende siete grupos residuales de uno o dos cócteles periféricos, mientras que la **Familia MST 1** sigue concentrando `{python} n_mst_1` recetas que exigirían comprar `{python} bot_mst_1` botellas distintas. Desde el punto de vista operativo, esta partición resulta inviable para diseñar una barra mínima, ya que ingredientes muy frecuentes como el zumo de limón o el vermut actúan como puentes de baja distancia que mantienen unidos destilados diferentes dentro del árbol.
+
+### Auditoría con Modularidad (Louvain) y selección de la carta reducida
+
+Para superar la limitación local del corte sobre el árbol, que además descarta más del 92 % de las aristas originales de $G_{gc}$ al conservar solo los 813 enlaces del MST, se evalúa la partición completa mediante el algoritmo de Louvain. Al comparar ambas soluciones bajo la misma función de calidad, la diferencia es concluyente: la partición del MST obtiene una modularidad prácticamente nula ($Q =$ `{python} f"{modularidad_mst:.4f}".replace(".", ",")`), mientras que Louvain alcanza una modularidad de $Q =$ `{python} f"{modularidad_louvain:.4f}".replace(".", ",")`, identificando `{python} len(comunidades_louvain)` comunidades bien diferenciadas (@tbl-fase1-louvain).
+
+```{python}
+#| label: tbl-fase1-louvain
+#| tbl-cap: "Comunidades detectadas sobre $G_{gc}$ mediante la maximización de la Modularidad $Q$ (Louvain)."
+#| echo: false
+
+filas_louv = []
+for i, com in enumerate(comunidades_louvain, 1):
+    botellas = set().union(*(recetas[c] for c in com))
+    ratio = len(com) / len(botellas)
+    ejemplos = ", ".join(sorted(com)[:3])
+    filas_louv.append(
+        f"| Comunidad {i} | {len(com)} | {len(botellas)} | {f'{ratio:.2f}'.replace('.', ',')} | {ejemplos} |"
+    )
+
+tabla_louv_md = (
+    "| Comunidad | Cócteles | Botellas distintas | Ratio cócteles/botella | Ejemplos representativos |\n"
+    "|:---|---:|---:|---:|:---|\n"
+    + "\n".join(filas_louv)
+)
+Markdown(tabla_louv_md)
+```
+
+La @fig-fase1-mst-louvain contrasta visualmente ambos resultados sobre la misma disposición espacial del árbol soporte $T$. En el panel izquierdo se aprecia cómo las 7 aristas cortadas (en rojo discontinuo) se sitúan en los extremos periféricos sin fragmentar el núcleo principal; en el panel derecho, el coloreado por comunidades de Louvain muestra una segmentación coherente en bloques densos de afinidad real.
+
+```{python}
+#| label: fig-fase1-mst-louvain
+#| fig-cap: "Comparativa de la Fase 1 sobre el árbol soporte $T$: corte directo de las 7 aristas de mayor peso en el MST (izquierda) frente a las 10 comunidades obtenidas con Louvain (derecha)."
+#| echo: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+
+pos_mst = nx.spring_layout(T, seed=42, k=0.18, iterations=60)
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 7))
+
+# Panel izquierdo: MST y aristas cortadas
+ax1 = axes[0]
+aristas_cortadas_set = {tuple(sorted((u, v))) for u, v, _ in aristas_cortadas}
+aristas_activas = [e for e in T.edges() if tuple(sorted(e)) not in aristas_cortadas_set]
+aristas_rotas = [(u, v) for u, v, _ in aristas_cortadas]
+
+nx.draw_networkx_edges(T, pos_mst, edgelist=aristas_activas, ax=ax1, edge_color="#64748b", width=0.8, alpha=0.6)
+nx.draw_networkx_edges(T, pos_mst, edgelist=aristas_rotas, ax=ax1, edge_color="#dc2626", width=2.4, style="dashed")
+nx.draw_networkx_nodes(T, pos_mst, ax=ax1, node_size=18, node_color="#1d4ed8", alpha=0.85)
+
+ax1.set_title(
+    f"MST (Kruskal) y {K - 1} aristas cortadas\n(Efecto cadena: Q = {modularidad_mst:.4f})".replace(".", ","),
+    fontsize=11.5, fontweight="bold"
+)
+ax1.axis("off")
+
+# Panel derecho: Comunidades de Louvain
+ax2 = axes[1]
+cmap = plt.cm.tab10
+mapa_color_louvain = {
+    nodo: cmap(idx % 10)
+    for idx, com in enumerate(comunidades_louvain)
+    for nodo in com
+}
+colores_nodos = [mapa_color_louvain[n] for n in T.nodes()]
+
+nx.draw_networkx_edges(T, pos_mst, ax=ax2, edge_color="#cbd5e1", width=0.6, alpha=0.5)
+nx.draw_networkx_nodes(T, pos_mst, ax=ax2, node_size=22, node_color=colores_nodos, alpha=0.9)
+
+leyenda_louvain = [
+    mpatches.Patch(color=cmap(i % 10), label=f"Com. {i+1} ({len(c)} cóct.)")
+    for i, c in enumerate(comunidades_louvain[:6])
+]
+ax2.legend(handles=leyenda_louvain, loc="lower right", fontsize=8.5, frameon=True)
+ax2.set_title(
+    f"Auditoría con Louvain ({len(comunidades_louvain)} comunidades)\n(Partición equilibrada: Q = {modularidad_louvain:.4f})".replace(".", ","),
+    fontsize=11.5, fontweight="bold"
+)
+ax2.axis("off")
+
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: chunk2b-seleccion-carta-variada
+#| echo: false
+#| output: false
+
+# Selección realista de la carta: 5 cócteles más centrales de las 3 comunidades
+# más eficientes (mayor ratio cócteles/botella entre aquellas con al menos 30 recetas)
+comunidades_candidatas = [
+    (i + 1, com, len(com) / len(set().union(*(recetas[c] for c in com))))
+    for i, com in enumerate(comunidades_louvain)
+    if len(com) >= 30
+]
+top3_comunidades = sorted(comunidades_candidatas, key=lambda x: x[2], reverse=True)[:3]
+
+carta_reducida = []
+comunidad_de_coctel = {}
+
+for num_com, com, _ in top3_comunidades:
+    sub_c = G_gc.subgraph(com)
+    top5 = sorted(sub_c.degree(), key=lambda x: x[1], reverse=True)[:5]
+    for nombre, _ in top5:
+        carta_reducida.append(nombre)
+        comunidad_de_coctel[nombre] = f"Comunidad {num_com}"
+
+nombres_top3 = ", ".join(
+    f"Comunidad {num} (ratio {f'{r:.2f}'.replace('.', ',')})"
+    for num, _, r in top3_comunidades
+)
+botellas_totales_carta = len(set().union(*(recetas[c] for c in carta_reducida)))
+```
+
+Si se extrajera la carta completa de una única comunidad, la oferta del catering resultaría demasiado monótona al concentrarse casi en un solo destilado. Para garantizar variedad real para los invitados sin disparar el inventario, se seleccionan las tres familias con mejor aprovechamiento de botellas entre aquellas que superan las 30 recetas: `{python} nombres_top3`. De cada una de estas tres comunidades se extraen los 5 cócteles con mayor grado inducido dentro de su propio subgrafo, conformando una carta definitiva de 15 cócteles ($R$) que requiere únicamente `{python} botellas_totales_carta` ingredientes distintos en toda la barra.
+
+La @fig-fase1-carta-reducida muestra el subgrafo inducido de la carta seleccionada, coloreando cada receta según su familia de procedencia y asignando a cada enlace un grosor proporcional a la similitud de Jaccard entre recetas.
+
+```{python}
+#| label: fig-fase1-carta-reducida
+#| fig-cap: "Subgrafo inducido de los 15 cócteles seleccionados a partir de las tres comunidades más eficientes de Louvain. El color indica la familia de origen y el grosor de las aristas refleja la similitud de Jaccard."
+#| echo: false
+
+G_carta = G_gc.subgraph(carta_reducida)
+pos_carta = nx.spring_layout(G_carta, weight="similitud", seed=42, k=1.35)
+
+colores_fam = {
+    f"Comunidad {top3_comunidades[0][0]}": "#0ea5e9",
+    f"Comunidad {top3_comunidades[1][0]}": "#f59e0b",
+    f"Comunidad {top3_comunidades[2][0]}": "#10b981"
+}
+nodos_col = [colores_fam[comunidad_de_coctel[n]] for n in G_carta.nodes()]
+
+fig, ax = plt.subplots(figsize=(11, 7.5))
+pesos_sim = [G_carta[u][v]["similitud"] * 3.5 for u, v in G_carta.edges()]
+
+nx.draw_networkx_edges(G_carta, pos_carta, width=pesos_sim, edge_color="#94a3b8", alpha=0.65, ax=ax)
+nx.draw_networkx_nodes(G_carta, pos_carta, node_size=650, node_color=nodos_col, edgecolors="#0f172a", linewidths=1.5, ax=ax)
+nx.draw_networkx_labels(G_carta, pos_carta, font_size=8.3, font_weight="bold", ax=ax)
+
+leyenda_carta = [
+    mpatches.Patch(color=col, label=fam)
+    for fam, col in colores_fam.items()
+]
+ax.legend(handles=leyenda_carta, loc="lower right", fontsize=9, frameon=True)
+ax.set_title(
+    "Carta reducida seleccionada (15 cócteles de las 3 comunidades más eficientes)",
+    fontsize=12, fontweight="bold"
+)
+ax.axis("off")
+plt.tight_layout()
+plt.show()
+```
+
+
+## Fase 2: Capacidad de servicio mediante Flujo Máximo y Corte Mínimo
+
+### Preparación de dosificaciones reales y construcción de la red
+
+Una vez fijada la carta variada de 15 cócteles en la etapa anterior, el siguiente paso consiste en cuantificar cuántas copas totales puede servir la barra durante un evento privado y qué botellas exactas limitan la operación. Para ello, el código extrae las medidas reales de las columnas de dosificación del fichero original mediante aritmética exacta de fracciones (`fractions.Fraction`), calculando la dosis media en onzas líquidas de cada ingrediente.
+
+En la operativa real de un catering, los mezcladores sin alcohol (zumos, siropes, refrescos o fruta) tienen un coste unitario muy reducido y se reponen con facilidad, mientras que el recurso crítico y costoso que gobierna la barra son los destilados y licores base. Por este motivo, al asignar la botella principal de cada receta se excluyen los mezcladores no alcohólicos y se vincula cada cóctel con su destilado o licor de mayor dosificación media. Sobre esta asignación se construye la red de transporte dirigida por capas $G' = (V', U', \mathbf{c})$ bajo una dotación inicial de 2 botellas estándar de $750\text{ ml}$ ($50{,}72\text{ oz}$ en total) por destilado base y una demanda máxima estimada de 10 copas por cóctel (150 copas de demanda potencial conjunta).
+
+```{python}
+#| label: chunk3-fase2-flujo
+#| echo: false
+#| output: false
+
+from fractions import Fraction
+
+# 1. Conversión de medidas reales del CSV a onzas líquidas
+def parsear_onzas(medida):
+    if pd.isna(medida):
+        return 1.5
+    texto = str(medida).lower().strip()
+    if "oz" not in texto:
+        return 1.5
+    num_str = texto.split("oz")[0].strip()
+    try:
+        partes = num_str.split()
+        total = sum(float(Fraction(p)) for p in partes)
+        return total if total > 0 else 1.5
+    except Exception:
+        return 1.5
+
+cols_med = [c for c in df.columns if "measur" in c.lower()]
+dosis_ingrediente = {}
+
+for _, fila in df.iterrows():
+    for c_ing, c_med in zip(cols_ing, cols_med):
+        if pd.notna(fila[c_ing]):
+            ing = str(fila[c_ing]).strip().lower()
+            if ing and ing not in excluir:
+                oz = parsear_onzas(fila[c_med])
+                dosis_ingrediente.setdefault(ing, []).append(oz)
+
+dosis_media = {k: sum(v) / len(v) for k, v in dosis_ingrediente.items()}
+
+# 2. Asignación de cada cóctel a su destilado o licor base real (excluyendo mezcladores)
+palabras_mezclador = (
+    "juice", "syrup", "soda", "tonic", "ginger ale", "cola",
+    "milk", "cream", "tea", "coffee", "grenadine", "egg",
+    "bitters", "water", "lemon", "lime", "pineapple", "grapefruit",
+    "cranberry", "tomato"
+)
+mezcladores_exactos = {"orange", "apple", "peach", "banana", "strawberry", "mint", "honey", "cider"}
+
+def es_destilado_o_licor(ing):
+    if ing in mezcladores_exactos:
+        return False
+    return not any(p in ing for p in palabras_mezclador)
+
+base_por_coctel = {}
+botellas_barra = set()
+
+for coctel in carta_reducida:
+    ings = recetas[coctel]
+    candidatos_alc = [i for i in ings if es_destilado_o_licor(i)]
+    pool = candidatos_alc if candidatos_alc else list(ings)
+    base = max(pool, key=lambda x: dosis_media.get(x, 1.0))
+    base_por_coctel[coctel] = base
+    botellas_barra.add(base)
+
+# 3. Construcción del digrafo de transporte G' = (V', U', c)
+STOCK_OZ_TOTAL = 50.72  # 2 botellas de 750 ml (2 x 25.36 oz)
+DEMANDA_MAX = 10
+
+G_flujo = nx.DiGraph()
+
+for b in sorted(botellas_barra):
+    dosis = dosis_media.get(b, 1.5)
+    cap_dosis = int(STOCK_OZ_TOTAL // dosis)
+    G_flujo.add_edge("s", f"BOT:{b}", capacity=cap_dosis)
+
+for coctel in carta_reducida:
+    b = base_por_coctel[coctel]
+    G_flujo.add_edge(f"BOT:{b}", f"COC:{coctel}", capacity=9999)
+    G_flujo.add_edge(f"COC:{coctel}", "t", capacity=DEMANDA_MAX)
+
+# 4. Resolución exacta mediante Edmonds y Karp y obtención del corte mínimo
+flujo_max, flujo_dict = nx.maximum_flow(
+    G_flujo, "s", "t", flow_func=nx.algorithms.flow.edmonds_karp
+)
+val_corte, (N_etiquetados, N_no_etiquetados) = nx.minimum_cut(G_flujo, "s", "t")
+
+arcos_corte_min = [
+    (u, v, G_flujo[u][v]["capacity"])
+    for u in N_etiquetados
+    for v in G_flujo.successors(u)
+    if v in N_no_etiquetados
+]
+
+botellas_cuello = [
+    v.replace("BOT:", "")
+    for u, v, _ in arcos_corte_min
+    if u == "s" and v.startswith("BOT:")
+]
+
+# Variables dinámicas para redactar el análisis sin valores fijos
+n_bases = len(botellas_barra)
+demanda_total = len(carta_reducida) * DEMANDA_MAX
+conteo_por_base = {
+    b: sum(1 for c in carta_reducida if base_por_coctel[c] == b)
+    for b in sorted(botellas_barra)
+}
+
+partes_bases = []
+for b in sorted(botellas_barra, key=lambda x: conteo_por_base[x], reverse=True):
+    d = f"{dosis_media.get(b, 1.5):.2f}".replace(".", ",")
+    c_cap = G_flujo["s"][f"BOT:{b}"]["capacity"]
+    partes_bases.append(f"`{b}` ({conteo_por_base[b]} cócteles, dosis media de {d} oz y stock de {c_cap} dosis)")
+resumen_bases_texto = ", ".join(partes_bases[:-1]) + " y " + partes_bases[-1] if len(partes_bases) > 1 else partes_bases[0]
+
+arcos_suministro_corte = [(u, v, cap) for u, v, cap in arcos_corte_min if u == "s"]
+arcos_demanda_corte = [(u, v, cap) for u, v, cap in arcos_corte_min if v == "t"]
+
+n_arcos_corte = len(arcos_corte_min)
+suma_corte_str = " + ".join(str(cap) for _, _, cap in arcos_corte_min) + f" = {val_corte}"
+
+if botellas_cuello:
+    cuellos_texto = ", ".join(f"`{b}` ({G_flujo['s'][f'BOT:{b}']['capacity']} dosis)" for b in botellas_cuello)
+else:
+    cuellos_texto = "ninguna botella de suministro (toda la demanda queda cubierta)"
+
+sobrantes = [
+    (b, G_flujo["s"][f"BOT:{b}"]["capacity"] - flujo_dict["s"][f"BOT:{b}"])
+    for b in sorted(botellas_barra)
+    if G_flujo["s"][f"BOT:{b}"]["capacity"] > flujo_dict["s"][f"BOT:{b}"]
+]
+if sobrantes:
+    excedentes_texto = ", ".join(f"`{b}` ({sob} dosis sobrantes)" for b, sob in sobrantes)
+else:
+    excedentes_texto = "ninguna referencia con excedente"
+```
+
+Al procesar las 15 recetas seleccionadas bajo este criterio de destilados reales, la carta completa queda gobernada por `{python} n_bases` botellas base principales: `{python} resumen_bases_texto`. De este modo se consigue una barra compacta, coherente y verdaderamente variada para los invitados.
+
+### Resolución exacta mediante Edmonds y Karp y verificación de dualidad
+
+Al ejecutar el algoritmo de Edmonds y Karp sobre el digrafo $G'$, el caudal máximo alcanzable se sitúa exactamente en $f_0^* =$ **`{python} flujo_max` copas** sobre una demanda máxima potencial de `{python} demanda_total` copas. Gracias a que todas las capacidades de entrada son estrictamente enteras y la matriz de incidencia nodo arco es Totalmente Unimodular (TUM), la solución óptima asigna exclusivamente valores enteros de copas en todos los arcos sin necesidad de introducir restricciones adicionales de integralidad. La @tbl-fase2-stock detalla el aprovechamiento de cada destilado base en el óptimo.
+
+```{python}
+#| label: tbl-fase2-stock
+#| tbl-cap: "Aprovechamiento del inventario de destilados base en la solución óptima de Flujo Máximo."
+#| echo: false
+
+from IPython.display import Markdown
+
+filas_stock = []
+for b in sorted(botellas_barra, key=lambda x: conteo_por_base[x], reverse=True):
+    dosis = dosis_media.get(b, 1.5)
+    cap = G_flujo["s"][f"BOT:{b}"]["capacity"]
+    usado = flujo_dict["s"][f"BOT:{b}"]
+    pct = (usado / cap) * 100
+    n_coc = conteo_por_base[b]
+    if b in botellas_cuello:
+        estado = "Saturado (pertenece al Corte Mínimo)"
+    elif usado == cap:
+        estado = "Saturado al cubrir la demanda exacta"
+    else:
+        estado = f"Excedente de {cap - usado} dosis (limitado por demanda)"
+    filas_stock.append(
+        f"| `{b}` | {dosis:.2f} oz | {cap} dosis | {n_coc} | {usado} / {cap} ({pct:.1f} %) | {estado} |".replace(".", ",")
+    )
+
+tabla_stock_md = (
+    "| Destilado base ($B$) | Dosis media | Stock ($c_{sb}$) | Cócteles | Dosis utilizadas | Estado en el óptimo |\n"
+    "|:---|---:|---:|---:|---:|:---|\n"
+    + "\n".join(filas_stock)
+)
+Markdown(tabla_stock_md)
+```
+
+El resultado verifica de forma exacta el Teorema del Flujo Máximo y Corte Mínimo, ya que la capacidad del corte mínimo coincide con el caudal máximo obtenido ($f_0^* = C(w^+(N^*)) =$ `{python} val_corte` copas). En la red residual final $G'(\mathbf{f}^*)$, el corte mínimo $w^+(N^*)$ queda integrado por `{python} n_arcos_corte` arcos saturados cuya suma de capacidades verifica `{python} suma_corte_str`: `{python} len(arcos_suministro_corte)` arcos de suministro saturados correspondientes a `{python} cuellos_texto`, junto con `{python} len(arcos_demanda_corte)` arcos de demanda al tope de `{python} DEMANDA_MAX` copas por receta.
+
+Esta lectura tiene implicaciones directas para la gestión de compras del evento. Mientras que `{python} cuellos_texto` actúa como el cuello de botella físico real que limita el volumen total servido (cuyas dosis disponibles pueden repartirse de forma equilibrada entre sus cócteles asociados en barra), las referencias con menor carga de recetas presentan margen disponible sin consumir: `{python} excedentes_texto`. La @fig-fase2-flujo-maximo representa la red completa en el óptimo respetando la convención de colores del Capítulo 8: los nodos alcanzables desde la fuente ($N^*$) aparecen en azul cerúleo, los nodos de $V' \setminus N^*$ en gris oscuro, los arcos del corte mínimo en verde discontinuo y los arcos con flujo parcial en rojo.
+
+```{python}
+#| label: fig-fase2-flujo-maximo
+#| fig-cap: "Red de transporte $G'$ en el óptimo, mostrando la partición del corte mínimo $(N^*, V' \\setminus N^*)$ y el flujo asignado a cada destilado base."
+#| echo: false
+
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+
+fig, ax = plt.subplots(figsize=(14, 8.8))
+
+# Posicionamiento en 4 capas verticales: s -> Destilados -> Cócteles -> t
+pos_flujo = {"s": (0.0, 0.5), "t": (3.0, 0.5)}
+
+bases_ord = sorted(botellas_barra, key=lambda x: conteo_por_base[x], reverse=True)
+if len(bases_ord) == 1:
+    pos_flujo[f"BOT:{bases_ord[0]}"] = (0.95, 0.5)
+else:
+    for i, b in enumerate(bases_ord):
+        y = 0.85 - i * (0.70 / (len(bases_ord) - 1))
+        pos_flujo[f"BOT:{b}"] = (0.95, y)
+
+# Ordenamos los cócteles agrupados por su destilado base para minimizar cruces
+orden_base = {b: i for i, b in enumerate(bases_ord)}
+cocteles_ord = sorted(carta_reducida, key=lambda c: (orden_base[base_por_coctel[c]], c))
+for i, c in enumerate(cocteles_ord):
+    y = 0.96 - i * (0.92 / max(len(cocteles_ord) - 1, 1))
+    pos_flujo[f"COC:{c}"] = (2.15, y)
+
+arcos_corte_set = {(u, v) for u, v, _ in arcos_corte_min}
+
+for u, v, data in G_flujo.edges(data=True):
+    flujo = flujo_dict[u][v]
+    cap = data["capacity"]
+    if (u, v) in arcos_corte_set:
+        color, ancho, estilo, alfa = "#16a34a", 2.8, "dashed", 0.95
+    elif flujo == cap:
+        color, ancho, estilo, alfa = "#16a34a", 1.8, "solid", 0.80
+    elif flujo > 0:
+        color, ancho, estilo, alfa = "#dc2626", 1.6, "solid", 0.80
+    else:
+        color, ancho, estilo, alfa = "#cbd5e1", 0.7, "solid", 0.45
+
+    nx.draw_networkx_edges(
+        G_flujo, pos_flujo, edgelist=[(u, v)], ax=ax,
+        edge_color=color, width=ancho, style=estilo, alpha=alfa,
+        arrows=True, arrowsize=11, node_size=450
+    )
+
+nodos_N = list(N_etiquetados)
+nodos_noN = list(N_no_etiquetados)
+
+nx.draw_networkx_nodes(
+    G_flujo, pos_flujo, nodelist=nodos_N, ax=ax,
+    node_color="#0284c7", edgecolors="#0f172a", node_size=520, linewidths=1.3
+)
+nx.draw_networkx_nodes(
+    G_flujo, pos_flujo, nodelist=nodos_noN, ax=ax,
+    node_color="#475569", edgecolors="#0f172a", node_size=520, linewidths=1.3
+)
+
+for n, (x, y) in pos_flujo.items():
+    if n in ("s", "t"):
+        ax.text(x, y, n, ha="center", va="center", color="white", fontweight="bold", fontsize=11)
+    elif n.startswith("BOT:"):
+        ax.text(x, y + 0.048, n.replace("BOT:", ""), ha="center", va="bottom", fontweight="bold", fontsize=9.2)
+    else:
+        nombre_c = n.replace("COC:", "")
+        etiqueta_c = nombre_c if len(nombre_c) <= 24 else nombre_c[:22] + "..."
+        ax.text(x, y + 0.024, etiqueta_c, ha="center", va="bottom", fontsize=7.8)
+
+for b in bases_ord:
+    u, v = "s", f"BOT:{b}"
+    x1, y1 = pos_flujo[u]
+    x2, y2 = pos_flujo[v]
+    flujo = flujo_dict[u][v]
+    cap = G_flujo[u][v]["capacity"]
+    ax.text(
+        (x1 + x2) / 2, (y1 + y2) / 2 + 0.022,
+        f"{flujo}/{cap}", ha="center", va="center", fontsize=8.8, fontweight="bold",
+        bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#94a3b8", alpha=0.9)
+    )
+
+leyenda_f2 = [
+    mpatches.Patch(color="#0284c7", label="Nodos en $N^*$ (alcanzables desde $s$)"),
+    mpatches.Patch(color="#475569", label="Nodos en $V' \\setminus N^*$"),
+    mpatches.Patch(color="#16a34a", label="Arco saturado (discontinuo = Corte Mínimo)"),
+    mpatches.Patch(color="#dc2626", label="Arco con flujo parcial ($0 < f < c$)"),
+    mpatches.Patch(color="#cbd5e1", label="Arco sin flujo ($f = 0$)")
+]
+ax.legend(handles=leyenda_f2, loc="lower left", fontsize=8.6, frameon=True)
+ax.set_title(
+    f"Fase 2: Flujo Máximo y Corte Mínimo ($f_0^* = C(w^+(N^*)) = {flujo_max}$ copas)",
+    fontsize=12.5, fontweight="bold"
+)
+ax.set_xlim(-0.25, 3.25)
+ax.set_ylim(-0.05, 1.08)
+ax.axis("off")
+plt.tight_layout()
+plt.show()
+```
+
+### Análisis de sensibilidad y dimensionamiento óptimo de compra
+
+Dado que la dotación uniforme de 2 botellas por destilado únicamente cubre `{python} flujo_max` de las `{python} demanda_total` copas potenciales y deja excedentes sin consumir en las referencias con menor carga de recetas, resulta necesario evaluar cómo responde el flujo máximo al reforzar el destilado que actúa como cuello de botella. El siguiente bloque simula distintos niveles de aprovisionamiento para `{python} botellas_cuello[0]` y determina el pedido mínimo exacto de botellas que permite satisfacer el 100 % de la demanda del evento sin sobredimensionar la compra.
+
+```{python}
+#| label: tbl-fase2-sensibilidad
+#| tbl-cap: "Análisis de sensibilidad del Flujo Máximo al incrementar el número de botellas del destilado cuello de botella."
+#| echo: false
+
+import math
+from IPython.display import Markdown
+
+VOL_BOTELLA_OZ = 25.36
+destilado_critico = botellas_cuello[0] if botellas_cuello else sorted(botellas_barra)[0]
+dosis_critica = dosis_media.get(destilado_critico, 1.5)
+demanda_critica = conteo_por_base[destilado_critico] * DEMANDA_MAX
+
+# Número mínimo de botellas para cubrir el 100 % de la demanda de cada destilado
+pedido_optimo = {}
+for b in sorted(botellas_barra, key=lambda x: conteo_por_base[x], reverse=True):
+    d_b = dosis_media.get(b, 1.5)
+    dem_b = conteo_por_base[b] * DEMANDA_MAX
+    pedido_optimo[b] = math.ceil((dem_b * d_b) / VOL_BOTELLA_OZ)
+
+n_bot_opt_crit = pedido_optimo[destilado_critico]
+escenarios_bot = sorted(set([2, 4, 6, n_bot_opt_crit]))
+
+filas_sens = []
+for n_bot in escenarios_bot:
+    G_tmp = G_flujo.copy()
+    nueva_cap = int((n_bot * VOL_BOTELLA_OZ) // dosis_critica)
+    G_tmp["s"][f"BOT:{destilado_critico}"]["capacity"] = nueva_cap
+    f_tmp, _ = nx.maximum_flow(G_tmp, "s", "t", flow_func=nx.algorithms.flow.edmonds_karp)
+    cob = (f_tmp / demanda_total) * 100
+    corte_en = "Suministro (falta stock)" if f_tmp < demanda_total else "Demanda (100 % cubierta)"
+    filas_sens.append(
+        f"| {n_bot} botellas de `{destilado_critico}` | {nueva_cap} dosis | {f_tmp} copas | {cob:.1f} % | {corte_en} |".replace(".", ",")
+    )
+
+tabla_sens_md = (
+    "| Escenario de stock | Capacidad disponible | Flujo máximo ($f_0^*$) | Cobertura de demanda | Ubicación del Corte Mínimo |\n"
+    "|:---|---:|---:|---:|:---|\n"
+    + "\n".join(filas_sens)
+)
+
+resumen_pedido_opt = ", ".join(
+    f"{n_b} {'botella' if n_b == 1 else 'botellas'} de `{b}`"
+    for b, n_b in pedido_optimo.items()
+)
+total_botellas_opt = sum(pedido_optimo.values())
+
+Markdown(tabla_sens_md)
+```
+
+Como muestra la @tbl-fase2-sensibilidad, cada ampliación del stock de `{python} destilado_critico` desbloquea nuevas copas de forma directa hasta alcanzar las `{python} n_bot_opt_crit` botellas, punto exacto en el que el corte mínimo se desplaza desde el arco de suministro hacia los arcos de demanda y la barra logra cubrir las `{python} demanda_total` copas previstas. Aplicando este mismo criterio al resto de referencias para evitar excedentes innecesarios, el pedido óptimo para el evento queda fijado en `{python} total_botellas_opt` botellas en total: `{python} resumen_pedido_opt`.
+
+
+## Fase 3: Protocolo de contingencias mediante Equivalencia Estructural
+
+### Construcción del grafo de ingredientes y cálculo de sustitutos
+
+Incluso con un aprovisionamiento bien dimensionado, durante un servicio real pueden producirse picos imprevistos de consumo que agoten la botella crítica antes del cierre, o bien solicitudes de invitados que deseen adaptar un cóctel de la carta a una versión sin alcohol ($0{,}0\,\%$). Para resolver ambos escenarios de forma objetiva, se construye el grafo auxiliar de co-ocurrencia de ingredientes $G_{\text{ing}} = (V_{\text{ing}}, E_{\text{ing}})$ sobre las 978 recetas limpias y se toma de manera automática el destilado saturado en el corte mínimo de la Fase 2 (`{python} destilado_critico`) como ingrediente objetivo $g$. Sobre él se evalúa la similitud de Jaccard de segundo orden $S(g, v)$ frente a dos conjuntos de candidatos: el resto de ingredientes frecuentes del catálogo (Plan B en barra) y el subconjunto de ingredientes no alcohólicos (alternativa $0{,}0\,\%$).
+
+```{python}
+#| label: chunk4-fase3-equivalencia
+#| echo: false
+#| output: false
+
+# 1. Grafo de co-ocurrencia de ingredientes G_ing = (V_ing, E_ing)
+G_ing = nx.Graph()
+for ings in recetas.values():
+    for i, j in combinations(ings, 2):
+        if G_ing.has_edge(i, j):
+            G_ing[i][j]["weight"] += 1
+        else:
+            G_ing.add_edge(i, j, weight=1)
+
+def similitud_jaccard_segundo_orden(grafo, u, v):
+    vecinos_u = set(grafo.neighbors(u))
+    vecinos_v = set(grafo.neighbors(v))
+    union = vecinos_u | vecinos_v
+    if not union:
+        return 0.0
+    return len(vecinos_u & vecinos_v) / len(union)
+
+ingrediente_agotado = destilado_critico
+
+# 2. Caso A: Plan B funcional en barra (ingredientes con grado >= 5)
+candidatos_plan_b = [
+    v for v in G_ing.nodes()
+    if v != ingrediente_agotado and G_ing.degree(v) >= 5
+]
+ranking_plan_b = sorted(
+    [(v, similitud_jaccard_segundo_orden(G_ing, ingrediente_agotado, v)) for v in candidatos_plan_b],
+    key=lambda x: x[1],
+    reverse=True
+)[:5]
+
+# 3. Caso B: Adaptación Mocktail 0,0 % (filtro léxico de ingredientes no alcohólicos)
+palabras_sin_alcohol = (
+    "juice", "syrup", "soda", "tonic", "ginger ale", "cola",
+    "milk", "cream", "tea", "coffee", "grenadine"
+)
+candidatos_00 = [
+    v for v in G_ing.nodes()
+    if v != ingrediente_agotado and any(p in v for p in palabras_sin_alcohol)
+]
+ranking_00 = sorted(
+    [(v, similitud_jaccard_segundo_orden(G_ing, ingrediente_agotado, v)) for v in candidatos_00],
+    key=lambda x: x[1],
+    reverse=True
+)[:5]
+
+n_nodos_ing = G_ing.number_of_nodes()
+n_aristas_ing = G_ing.number_of_edges()
+mejor_plan_b, sim_plan_b = ranking_plan_b[0]
+segundo_plan_b, sim_plan_b_2 = ranking_plan_b[1]
+mejor_00, sim_00 = ranking_00[0]
+segundo_00, sim_00_2 = ranking_00[1]
+
+vecinos_g = set(G_ing.neighbors(ingrediente_agotado))
+vecinos_b = set(G_ing.neighbors(mejor_plan_b))
+comunes_gb = vecinos_g & vecinos_b
+```
+
+El grafo de co-ocurrencia resultante reúne `{python} n_nodos_ing` ingredientes distintos unidos por `{python} f"{n_aristas_ing:,}".replace(",", ".")` enlaces de aparición conjunta. La @tbl-fase3-ranking recoge los cinco mejores sustitutos funcionales y las cinco mejores alternativas sin alcohol para `{python} ingrediente_agotado`, ordenados según su índice de similitud estructural $S(g, v)$.
+
+```{python}
+#| label: tbl-fase3-ranking
+#| tbl-cap: "Top 5 de sustitutos funcionales (Plan B) y alternativas sin alcohol ($0{,}0\\,\\%$) para el destilado crítico según la similitud de Jaccard de segundo orden $S(g, v)$."
+#| echo: false
+
+from IPython.display import Markdown
+
+filas_f3 = []
+for idx in range(5):
+    cand_b, s_b = ranking_plan_b[idx]
+    cand_0, s_0 = ranking_00[idx]
+    filas_f3.append(
+        f"| {idx + 1}.º | `{cand_b}` | {f'{s_b:.4f}'.replace('.', ',')} | `{cand_0}` | {f'{s_0:.4f}'.replace('.', ',')} |"
+    )
+
+tabla_f3_md = (
+    "| Puesto | Plan B en barra | Similitud $S(g, v)$ | Alternativa $0{,}0\\,\\%$ | Similitud $S(g, v)$ |\n"
+    "|:---:|:---|---:|:---|---:|\n"
+    + "\n".join(filas_f3)
+)
+Markdown(tabla_f3_md)
+```
+
+Los resultados de la @tbl-fase3-ranking confirman la utilidad práctica de la equivalencia estructural de segundo orden. Si se agota `{python} ingrediente_agotado`, los dos destilados con mayor solapamiento de acompañantes en toda la red son **`{python} mejor_plan_b`** ($S =$ `{python} f"{sim_plan_b:.4f}".replace(".", ",")`, compartiendo `{python} len(comunes_gb)` acompañantes habituales) y **`{python} segundo_plan_b`** ($S =$ `{python} f"{sim_plan_b_2:.4f}".replace(".", ",")`), destacando especialmente este último al formar parte ya del propio stock base de la barra diseñada en la Fase 2. En cuanto a las peticiones sin alcohol, **`{python} mejor_00`** ($S =$ `{python} f"{sim_00:.4f}".replace(".", ",")`) y **`{python} segundo_00`** ($S =$ `{python} f"{sim_00_2:.4f}".replace(".", ",")`) ofrecen la máxima compatibilidad estructural con los mismos mezcladores que acompañan habitualmente a la ginebra.
+
+La @fig-fase3-equivalencia resume visualmente ambos resultados: el panel izquierdo muestra el subgrafo de vecindad compartida entre `{python} ingrediente_agotado` y su sustituto óptimo `{python} mejor_plan_b` (representando los 10 acompañantes comunes más frecuentes en el centro), mientras que el panel derecho compara los índices de similitud de segundo orden de los principales candidatos.
+
+```{python}
+#| label: fig-fase3-equivalencia
+#| fig-cap: "Equivalencia estructural para el ingrediente crítico: vecindad compartida con el sustituto óptimo (izquierda) y ranking de similitud de Jaccard de segundo orden para Plan B y versión $0{,}0\\,\\%$ (derecha)."
+#| echo: false
+
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(1, 2, figsize=(15, 6.2), gridspec_kw={"width_ratios": [1.15, 1]})
+
+# Panel izquierdo: Subgrafo de vecindad compartida entre g y v*
+ax1 = axes[0]
+top_comunes = sorted(
+    comunes_gb,
+    key=lambda x: G_ing[ingrediente_agotado][x]["weight"] + G_ing[mejor_plan_b][x]["weight"],
+    reverse=True
+)[:10]
+
+G_sub = nx.Graph()
+G_sub.add_node(ingrediente_agotado)
+G_sub.add_node(mejor_plan_b)
+for m in top_comunes:
+    G_sub.add_edge(ingrediente_agotado, m)
+    G_sub.add_edge(mejor_plan_b, m)
+
+pos_sub = {ingrediente_agotado: (0.0, 0.5), mejor_plan_b: (2.0, 0.5)}
+for i, m in enumerate(top_comunes):
+    y = 0.95 - i * (0.90 / max(len(top_comunes) - 1, 1))
+    pos_sub[m] = (1.0, y)
+
+nx.draw_networkx_edges(G_sub, pos_sub, ax=ax1, edge_color="#94a3b8", width=1.4, alpha=0.7)
+nx.draw_networkx_nodes(G_sub, pos_sub, nodelist=[ingrediente_agotado], ax=ax1, node_color="#dc2626", edgecolors="#0f172a", node_size=1400, linewidths=1.5)
+nx.draw_networkx_nodes(G_sub, pos_sub, nodelist=[mejor_plan_b], ax=ax1, node_color="#16a34a", edgecolors="#0f172a", node_size=1400, linewidths=1.5)
+nx.draw_networkx_nodes(G_sub, pos_sub, nodelist=top_comunes, ax=ax1, node_color="#e2e8f0", edgecolors="#475569", node_size=450, linewidths=1.1)
+
+ax1.text(0.0, 0.5, ingrediente_agotado, ha="center", va="center", color="white", fontweight="bold", fontsize=9.5)
+ax1.text(2.0, 0.5, mejor_plan_b, ha="center", va="center", color="white", fontweight="bold", fontsize=9.5)
+for m in top_comunes:
+    x, y = pos_sub[m]
+    ax1.text(x, y + 0.035, m, ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1e293b")
+
+ax1.set_title(
+    f"Vecindad compartida: '{ingrediente_agotado}' vs '{mejor_plan_b}'\n({len(comunes_gb)} acompañantes comunes; S = {sim_plan_b:.4f})".replace(".", ","),
+    fontsize=11, fontweight="bold"
+)
+ax1.set_xlim(-0.35, 2.35)
+ax1.set_ylim(-0.05, 1.08)
+ax1.axis("off")
+
+# Panel derecho: Gráfico de barras horizontales comparando Plan B y 0,0 %
+ax2 = axes[1]
+etiquetas_bar = (
+    [f"Plan B: {c}" for c, _ in reversed(ranking_plan_b)]
+    + [f"0,0 %: {c}" for c, _ in reversed(ranking_00)]
+)
+valores_bar = (
+    [s for _, s in reversed(ranking_plan_b)]
+    + [s for _, s in reversed(ranking_00)]
+)
+colores_bar = ["#0284c7"] * 5 + ["#10b981"] * 5
+
+y_pos = range(len(etiquetas_bar))
+barras = ax2.barh(y_pos, valores_bar, color=colores_bar, edgecolor="#0f172a", linewidth=0.7, alpha=0.9)
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(etiquetas_bar, fontsize=8.8)
+ax2.set_xlabel("Similitud de Jaccard de segundo orden $S(g, v)$", fontsize=9.5)
+ax2.set_xlim(0, max(valores_bar) * 1.22)
+ax2.grid(axis="x", linestyle="--", alpha=0.4)
+
+for barra, val in zip(barras, valores_bar):
+    ax2.text(
+        val + 0.006, barra.get_y() + barra.get_height() / 2,
+        f"{val:.4f}".replace(".", ","), va="center", fontsize=8.5, fontweight="bold"
+    )
+
+ax2.set_title(
+    f"Ranking de sustitutos para '{ingrediente_agotado}'",
+    fontsize=11, fontweight="bold"
+)
+
+plt.tight_layout()
+plt.show()
+```
+
+# Interpretación final de resultados y recomendaciones operativas
+
+Tras completar las tres etapas del análisis sobre el recetario profesional de *Mr. Boston*, es posible traducir los resultados obtenidos en decisiones concretas de gestión para la coctelería de catering planteada al inicio del trabajo.
+
+- **Configuración de una barra mínima coherente y variada:** En lugar de cargar con un recetario inabarcable que obligaría a comprar y transportar cientos de botellas con muy poca rotación, la segmentación del catálogo permite ofrecer a los invitados una carta cerrada de **15 cócteles clásicos** repartidos en tres familias distintas. Toda esta oferta se sostiene sobre únicamente **`{python} n_bases` destilados principales** (`gin`, `light rum` y `blanco tequila`) y un conjunto reducido de `{python} botellas_totales_carta` ingredientes totales compartidos, manteniendo variedad real en la carta sin disparar el coste de inventario ni el espacio de almacenaje.
+
+- **Capacidad de servicio y planificación realista de compras:** Si el responsable del evento comprara de forma uniforme 2 botellas de cada destilado base, la barra solo podría servir un máximo de **`{python} flujo_max` copas** frente a las `{python} demanda_total` previstas. El motivo es un claro desequilibrio en el reparto del stock: la ginebra se agotaría al 100 % tras servir 37 copas repartidas entre sus 12 recetas, mientras que en el ron blanco sobrarían 17 dosis sin consumir y en el tequila blanco quedarían 23 dosis intactas. El análisis de sensibilidad permite corregir esta ineficiencia antes de hacer el pedido al proveedor: para cubrir el 100 % de las `{python} demanda_total` copas esperadas sin malgastar presupuesto en botellas que van a volver casi llenas, la compra exacta para el evento debe ser de **`{python} total_botellas_opt` botellas en total** (`{python} resumen_pedido_opt`).
+
+- **Protocolo ante imprevistos en barra y peticiones sin alcohol:** Si durante la celebración un pico inesperado de consumo agota la ginebra antes de lo previsto, el equipo de barra dispone de un criterio objetivo para no improvisar ni romper el equilibrio de sabores con los mezcladores disponibles. Los dos mejores sustitutos funcionales son el **`{python} mejor_plan_b`** (que comparte `{python} len(comunes_gb)` acompañantes habituales con la ginebra) y, como alternativa inmediata ya presente en el propio stock del evento, el **`{python} segundo_plan_b`**. Del mismo modo, cuando un invitado solicite adaptar uno de los cócteles clásicos a una versión sin alcohol ($0{,}0\,\%$), sustituir la base por **`{python} mejor_00`** o **`{python} segundo_00`** permite conservar la armonía con el resto de ingredientes de la receta original.
+
+En conjunto, la propuesta permite al local profesionalizar su servicio de catering con criterios cuantitativos: se reduce drásticamente el desperdicio de botellas abiertas, se ajusta la compra a la demanda real de cada destilado y se dota al personal de barra de una guía rápida para responder a roturas de stock o adaptaciones sin alcohol durante el evento.
