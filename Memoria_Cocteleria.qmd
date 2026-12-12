@@ -47,7 +47,7 @@ Para mejorar su operativa sin perder calidad ni variedad para
 los invitados, el responsable del local se plantea diseñar una carta
 cerrada, atractiva y rentable a partir de un manual profesional de
 coctelería clásica. Sin embargo, para que el servicio funcione con
-precisión, necesita resolver las siguientes cuestiones:
+precisión, necesita resolver las siguientes cuestiones. 
 
 En primer lugar, se debe analizar todo el recetario para descubrir qué grupos de bebidas comparten entre sí los mismos destilados base, licores y mezcladores. El objetivo es organizar los cócteles en familias por afinidad de ingredientes y seleccionar una carta compacta que combine varias familias distintas para ofrecer variedad real al cliente, pero utilizando el menor número posible de botellas diferentes.
 
@@ -111,94 +111,59 @@ Para modelizar el servicio respetando de manera estricta la ley de conservación
 
 ### Fase 3 (Complementaria): Protocolo de contingencias mediante Equivalencia Estructural de Segundo Orden
 
-Finalmente, para dotar al modelo de capacidad de reacción ante roturas
-de stock detectadas en el corte mínimo o peticiones de bebidas sin
-alcohol ($0,0\,\%$), se construye una red auxiliar de co-ocurrencia
-entre ingredientes. En este escenario no basta con buscar vecinos
-directos (adyacencia de primer orden), ya que dos ingredientes
-sustitutos —como dos destilados base distintos o un destilado y un
-mezclador cítrico sin alcohol— rara vez se mezclan dentro de una misma
-copa. Por ello se recurre a la **similitud de Jaccard de segundo
-orden**, que mide el solapamiento entre sus respectivos conjuntos de
-acompañantes habituales, identificando «gemelos funcionales» capaces de
-reemplazar al ingrediente agotado sin alterar la compatibilidad con el
-resto de la barra.
+Aunque los dos modelos anteriores permiten diseñar una carta equilibrada y ajustar el pedido óptimo de compra antes del evento, se platean a dos imprevistos habituales: que un pico repentino de consumo agote antes del cierre alguna botella crítica detectada en el corte mínimo, o que determinados invitados soliciten adaptar un cóctel de la carta a una versión sin alcohol ($0{,}0\,\%$). Para resolver ambas situaciones sin recurrir a sustituciones arbitrarias ni deshacer la carta diseñada, en esta última fase se plantea la búsqueda de alternativas sobre una red auxiliar de co-ocurrencia entre ingredientes construida a partir de todo el recetario profesional.
+
+En esta situación, los criterios habituales de cercanía directa en un grafo resultan insuficientes. Buscar vecinos inmediatos (adyacencia de primer orden) equivale a elegir ingredientes que se mezclan con frecuencia dentro de la misma copa junto al producto agotado. Sin embargo, dos ingredientes que cumplen la misma función en una receta, como dos destilados base distintos o un destilado y un mezclador sin alcohol, rara vez aparecen juntos en un mismo cóctel, por lo que su enlace directo es nulo o muy débil. Del mismo modo, tampoco tiene sentido aplicar aquí un problema de caminos mínimos ni de asignación bipartita, ya que el objetivo no es trazar una ruta ni emparejar toda la barra a la vez, sino evaluar individualmente qué ingrediente disponible encaja mejor con el entorno de mezcladores de la receta afectada.
+
+El enfoque adecuado consiste en aplicar la **equivalencia estructural mediante la similitud de Jaccard de segundo orden**, que mide el grado de solapamiento entre los conjuntos de acompañantes habituales de cada ingrediente. De este modo, si dos productos comparten prácticamente los mismos mezcladores, cítricos y licores complementarios a lo largo del catálogo, se comportan como «gemelos funcionales» dentro de la red. Al ordenar los candidatos disponibles según esta métrica, filtrando previamente el catálogo completo para emergencias en barra o el subconjunto no alcohólico para peticiones $0{,}0\,\%$, el modelo proporciona un criterio objetivo para reemplazar el ingrediente agotado manteniendo intacta la armonía de sabores con el resto de la receta.
 
 # Formalización matemática
-
-A continuación se formulan de manera rigurosa las estructuras
-matemáticas, variables de decisión, funciones objetivo, restricciones y
-propiedades de dualidad correspondientes a cada bloque analítico del
-problema.
+En este apartado, se definen los grafos, variables, funciones objetivo y restricciones de cada etapa del problema.
 
 ## Red de afinidad de recetas, MST (Cap. 6) y Modularidad
 
 ### Definición del grafo valorado y métrica de desemejanza
+Para modelizar la afinidad entre recetas, representamos el catálogo mediante un grafo simple no dirigido y valorado $G = (V, E, \delta)$, en el que cada vértice $u \in V$ corresponde a un cóctel válido definido por su conjunto de ingredientes reales $I(u)$ con $|I(u)| \ge 2$.
 
-Sea el grafo simple no dirigido y valorado $G = (V, E, \delta)$, donde
-cada vértice $u \in V$ representa un cóctel válido caracterizado por su
-conjunto no vacío de ingredientes reales $I(u)$ con $|I(u)| \ge 2$.
-
-Dos cócteles distintos $u, v \in V$ ($u \neq v$) están unidos por una
-arista no dirigida $e = \{u, v\} \in E$ si y solo si comparten al menos
-dos ingredientes reales:
+Dos cócteles distintos $u, v \in V$ ($u \neq v$) quedan conectados por una arista $e = \{u, v\} \in E$ siempre que compartan al menos dos ingredientes reales:
 
 $$\{u, v\} \in E \iff |I(u) \cap I(v)| \ge 2$$
 
-Sobre cada arista $e = \{u, v\} \in E$ se define la **función de
-desemejanza o distancia de Jaccard** $\delta: E \to [0, 1)$ y su
-**similitud dual** $w_{uv} \in (0, 1]$ como:
+A cada enlace $e = \{u, v\} \in E$ se le asocia la **distancia de Jaccard** $\delta: E \to [0, 1)$, que cuantifica la desemejanza entre recetas, junto con su **similitud dual** $w_{uv} \in (0, 1]$:
 
 $$\delta(u, v) = 1 - \frac{|I(u) \cap I(v)|}{|I(u) \cup I(v)|}, \qquad w_{uv} = 1 - \delta(u, v) = \frac{|I(u) \cap I(v)|}{|I(u) \cup I(v)|}$$
 
-La función $\delta$ constituye una distancia métrica bien definida sobre
-conjuntos finitos al satisfacer: \* Coincidencia nula
-($\delta(u,v)=0 \iff I(u)=I(v)$) \* No negatividad ($\delta(u,v) \ge 0$)
-\* Simetría ($\delta(u,v) = \delta(v,u)$) \* La desigualdad triangular
+Sobre conjuntos finitos, $\delta$ actúa como una distancia métrica en sentido estricto, ya que cumple las siguientes propiedades:
 
-Para garantizar la conectividad global exigida por los algoritmos de
-árboles generadores, el análisis se restringe a la componente conexa
-gigante $G_{gc} = (V_{gc}, E_{gc}, \delta)$ con $n = |V_{gc}|$.
+* **Coincidencia nula:** $\delta(u, v) = 0 \iff I(u) = I(v)$.
+* **No negatividad:** $\delta(u, v) \ge 0$.
+* **Simetría:** $\delta(u, v) = \delta(v, u)$.
+* **Desigualdad triangular:** $\delta(u, z) \le \delta(u, v) + \delta(v, z)$.
+
+Por último, dado que los algoritmos de árboles generadores exigen una red conexa, restringimos el estudio a la componente conexa gigante $G_{gc} = (V_{gc}, E_{gc}, \delta)$, formada por $n = |V_{gc}|$ cócteles.
 
 ### Formulación del Árbol Soporte de Mínimo Peso (MST)
 
-El problema consiste en hallar un subgrafo parcial generador
-$H = (V_{gc}, T)$ con $T \subset E_{gc}$ que conecte todos los vértices
-sin formar ciclos ($|T| = n - 1$) minimizando la distancia acumulada
-total:
+El problema consiste en encontrar un subgrafo parcial generador $H = (V_{gc}, T)$ con $T \subset E_{gc}$ que enlace todos los cócteles de la componente gigante sin formar ciclos ($|T| = n - 1$) y minimizando la distancia de Jaccard acumulada:
 
 $$\min_{T \subset E_{gc}} \sum_{e \in T} \delta(e) \quad \text{sujeto a } (V_{gc}, T) \text{ conexo y acíclico}$$
 
-La optimalidad global del algoritmo voraz de **Kruskal** queda
-garantizada por la **Propiedad del Corte** (Sección 6.7): para cualquier
-partición propia $S \subset V_{gc}$, toda arista $e^* \in w(S)$ de peso
-estrictamente mínimo pertenece necesariamente a todo MST de $G_{gc}$.
-Posteriormente, la partición primaria en $K$ familias se obtiene
-suprimiendo de $T$ el subconjunto $T_{\text{cut}} \subset T$ formado por
-las $K - 1$ aristas de mayor peso $\delta(e)$.
+La optimalidad global de la solución obtenida con el algoritmo voraz de **Kruskal** está garantizada por la **Propiedad del Corte** (Sección 6.7), dada cualquier partición  $S \subset V_{gc}$, toda arista $e^* \in w(S)$ de peso estrictamente mínimo forma parte necesariamente de todo árbol soporte mínimo de $G_{gc}$. Una vez construido el árbol óptimo $T$, la partición primaria en $K$ familias se obtiene eliminando de él el subconjunto $T_{\text{cut}} \subset T$ integrado por las $K - 1$ aristas de mayor distancia $\delta(e)$.
 
 ### Función de calidad de la partición: Modularidad $Q$
 
-Dado que el corte directo sobre el MST adolece del efecto cadena y
-descarta las aristas en $E_{gc} \setminus T$, la calidad de cualquier
-partición $\mathcal{C} = \{C_1, \dots, C_L\}$ sobre $G_{gc}$ ponderado
-por similitud $w_{uv}$ se formaliza mediante la **Modularidad** $Q$:
+Como el corte directo sobre el árbol soporte mínimo sufre el efecto cadena y descarta todas las aristas que quedan fuera del árbol ($E_{gc} \setminus T$), necesitamos una métrica global que evalúe la calidad de cualquier partición $\mathcal{C} = \{C_1, \dots, C_L\}$ sobre el grafo completo $G_{gc}$ ponderado por similitud $w_{uv}$. Para ello utilizamos la **Modularidad $Q$**:
 
 $$Q(\mathcal{C}) = \frac{1}{2m} \sum_{u, v \in V_{gc}} \left[ w_{uv} - \frac{k_u \cdot k_v}{2m} \right] \mathbf{1}(c_u = c_v)$$
 
-donde: \* $k_u = \sum_{v \in V_{gc}} w_{uv}$ es el grado ponderado del
-vértice $u$, \* $2m = \sum_{u, v \in V_{gc}} w_{uv}$ representa el peso
-total duplicado de todas las aristas de $G_{gc}$, \*
-$\mathbf{1}(c_u = c_v) \in \{0, 1\}$ es la función indicadora que vale
-$1$ si ambos cócteles pertenecen a la misma comunidad ($c_u = c_v$) y
-$0$ en caso contrario.
+donde:
 
-Maximizar $Q(\mathcal{C})$ permite seleccionar la comunidad óptima
-$C^* \in \mathcal{C}$ de mayor cohesión interna relativa, de la cual se
-extrae la carta reducida $R \subset C^*$ ($|R| = 15$) formada por los
-vértices de mayor grado inducido $d_{C^*}(u)$.
+* $k_u = \sum_{v \in V_{gc}} w_{uv}$ representa el grado ponderado del vértice $u$.
+* $2m = \sum_{u, v \in V_{gc}} w_{uv}$ equivale al peso total duplicado de todas las aristas de $G_{gc}$.
+* $\mathbf{1}(c_u = c_v) \in \{0, 1\}$ es la función indicadora que toma el valor $1$ si ambos cócteles pertenecen a la misma comunidad ($c_u = c_v$) y $0$ en caso contrario.
 
-------------------------------------------------------------------------
+Maximizar $Q(\mathcal{C})$ permite identificar las comunidades con mayor cohesión interna relativa frente a una red aleatoria, de las cuales extraemos posteriormente los 15 cócteles de mayor grado inducido $d_{C^*}(u)$ para confeccionar la carta reducida $R$.
+
 
 ## Red de transporte, Flujo Máximo y Corte Mínimo (Cap. 8)
 
