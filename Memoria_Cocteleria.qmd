@@ -1,9 +1,9 @@
 ---
-title: "Memoria Cocteleria "
+title: "Memoria Coctelería"
 author:
-  - name: "Carolina Díaz "
+  - name: "Carolina Díaz"
   - name: "Cecilia Hernández"
-  - name: "Nera Morante" 
+  - name: "Nerea Morante"
 date: today
 date-format: "D [de] MMMM [de] YYYY"
 lang: es
@@ -24,13 +24,15 @@ format:
     tbl-cap-location: top
     fig-cap-location: bottom
     embed-resources: true
+    code-fold: true
+    code-summary: "Ver código Python"
 execute:
   echo: false
   warning: false
   message: false
 jupyter: python3
-editor: 
-  markdown: 
+editor:
+  markdown:
     wrap: 72
 ---
 
@@ -96,7 +98,7 @@ una carta reducida y variada con pocas botellas, algo que un algoritmo
 de flujo no puede hacer. Por otro lado, se requiere un modelo de Flujo
 Máximo y Corte Mínimo sobre una red dirigida por capas para calcular
 cuántas copas pueden servirse realmente, detectar qué destilado se agota
-primero y ajustar el pedido óptimo de compra; un cálculo que sería
+primero y ajustar el pedido óptimo de compra, algo que sería
 imposible sin partir de la carta concreta y las botellas seleccionadas
 en la etapa anterior.
 
@@ -135,7 +137,7 @@ También, de cara a la segunda fase, convertimos las cantidades de la
 columna `measurement` a valores numéricos en onzas líquidas mediante
 procesamiento de texto y aritmética exacta de fracciones
 (`fractions.Fraction`), transformando cadenas como `"1 1/2 oz"` en
-cifras operables y asignando $1,5\text{ oz}$ por defecto cuando la
+cifras operables y asignando $1{,}5\text{ oz}$ por defecto cuando la
 receta solo indica "dashes" o golpes. Además, al determinar la botella
 principal de cada receta filtramos los mezcladores sin alcohol (zumos,
 siropes o refrescos) para centrar el cálculo de stock en los destilados
@@ -156,9 +158,9 @@ siguiente tabla muestra las diferencias:
 | Dimensión del modelo | Dato real extraído del CSV | Criterio propio de modelización |
 |:-----------------------|:-----------------------|:-----------------------|
 | **Recetas y composición** | Nombres de los 978 cócteles y listas exactas de ingredientes reales. | Exclusión de 20 elementos gratuitos o decorativos y umbral mínimo de $\ge 2$ ingredientes compartidos para crear enlace. |
-| **Carta variada y destilados base** | Medidas reales de `measurement` (por ejemplo, dosis media real de `gin` $= 1,35\text{ oz}$) y composición exacta de cada receta. | Selección de una carta de 15 cócteles repartidos entre las 3 familias más eficientes (5 por familia) y asignación de cada copa a su destilado o licor principal, excluyendo mezcladores sin alcohol. |
-| **Inventario y demanda** | Volumen comercial estándar de una botella de coctelería ($750\text{ ml} = 25,36\text{ oz}$). | Escenario inicial de 2 botellas por destilado base ($50,72\text{ oz}$), demanda máxima de 10 copas por cóctel (150 copas totales) y análisis de sensibilidad para fijar el pedido óptimo. |
-| **Categoría sin alcohol** | Nombres reales de zumos, refrescos y siropes presentes en el recetario. | Filtro léxico de términos no alcohólicos (`juice`, `syrup`, `soda`, `tonic`, `ginger ale`, `grenadine`, etc.) para proponer sustituciones $0,0\,\%$. |
+| **Carta variada y destilados base** | Medidas reales de `measurement` (por ejemplo, dosis media real de `gin` $= 1{,}35\text{ oz}$) y composición exacta de cada receta. | Selección de una carta de 15 cócteles repartidos entre las 3 familias más eficientes (5 por familia) y asignación de cada copa a su destilado o licor principal, excluyendo mezcladores sin alcohol. |
+| **Inventario y demanda** | Volumen comercial estándar de una botella de coctelería ($750\text{ ml} = 25{,}36\text{ oz}$). | Escenario inicial de 2 botellas por destilado base ($50{,}72\text{ oz}$), demanda máxima de 10 copas por cóctel (150 copas totales) y análisis de sensibilidad para fijar el pedido óptimo. |
+| **Categoría sin alcohol** | Nombres reales de zumos, refrescos y siropes presentes en el recetario. | Filtro léxico de términos no alcohólicos (`juice`, `syrup`, `soda`, `tonic`, `ginger ale`, `grenadine`, etc.) para proponer sustituciones $0{,}0\,\%$. |
 
 # Descomposición en Fases Analíticas y Justificación de Modelos
 
@@ -197,24 +199,17 @@ jerárquico sobre el árbol mínimo, consistente en eliminar las $K - 1$
 aristas de mayor peso, nuestro grafo presenta dos problemas. Por un
 lado, aparece el efecto cadena (single-linkage), ya que ingredientes muy
 habituales como el zumo de limón actúan como puentes de baja distancia
-entre familias distintas entonces al cortar las aristas más pesadas solo
-se nos desprenden siete grupos residuales de una o dos recetas, mientras
+entre familias distintas, por lo que al cortar las aristas más pesadas solo se desprenden siete grupos residuales de una o dos recetas, mientras
 queda un bloque de 806 cócteles. Por otro lado, al tratarse de recetas
 breves con proporciones idénticas de ingredientes compartidos, se
 producen múltiples empates exactos en los pesos de las aristas, lo que
 provoca la no unicidad del árbol soporte y vuelve arbitraria la elección
 de qué enlace cortar.
 
-Para arreglar esto, optamos por usar una función de maximización de la
-modularidad $Q$ para guiar la división en grupos mediante el algoritmo
-de Louvain sobre el grafo completo ponderado por similitud. Al comparar
-la densidad interna de conexiones de cada grupo frente a lo esperable en
-una red aleatoria, este criterio neutraliza el efecto de los
-ingredientes puente y separa comunidades equilibradas, permitiéndonos
-seleccionar las tres familias con mejor aprovechamiento de inventario
-para extraer de ellas los 15 cócteles más centrales de la carta.
+Para arreglar esto, el temario plantea sustituir esta regla inicial por funciones de calidad de la partición que guíen la división en grupos. Sin embargo, las opciones más habituales no se adaptan bien a nuestros datos: descartamos la suma de cuadrados intra-grupo negativa ($-WCSS$) porque vuelve a exigir centroides euclídeos que no existen en recetas discretas, y descartamos métricas definidas sobre el propio árbol, como el criterio de entropía ($IC$), porque seguirían operando únicamente sobre las 813 aristas del MST e ignorando más del 92 % de las conexiones reales de la red. Por este motivo, optamos por maximizar la **Modularidad** $Q$ mediante el
+algoritmo de Louvain sobre el grafo completo ponderado por similitud. Al comparar la densidad interna de conexiones de cada grupo frente a lo esperable en una red aleatoria, este criterio neutraliza el efecto de los ingredientes puente y separa comunidades equilibradas, permitiéndonos seleccionar las tres familias con mejor aprovechamiento de inventario para extraer de ellas los 15 cócteles más centrales de la carta.
 
-## Fase 2: Dimensionamiento de la capacidad de servicio mediante Flujo Máximo y Corte Mínimo.
+## Fase 2: Dimensionamiento de la capacidad de servicio mediante Flujo Máximo y Corte Mínimo
 
 Una vez definida la carta variada de 15 cócteles y sus destilados
 asociados en la etapa anterior, el problema deja de ser de clasificación
@@ -241,7 +236,7 @@ botella en un número entero de dosis disponibles. Esta estructura
 permite aplicar directamente el **Teorema del Flujo Máximo y Corte
 Mínimo**: el caudal máximo alcanzado marca el límite exacto de copas
 servibles durante el evento, mientras que los arcos saturados del corte
-mínimo $w^+(N)$ señalan sin ambigüedad qué destilado concreto se agota
+mínimo $w^+(N)$ señalan directamente qué destilado concreto se agota
 primero o qué recetas han llegado a su tope de demanda. Además, esta
 misma red permite realizar un análisis de sensibilidad sobre la botella
 crítica para calcular el pedido mínimo exacto que cubre toda la demanda
@@ -250,7 +245,7 @@ del evento sin acumular sobrantes innecesarios.
 ## Fase 3: Protocolo de contingencias mediante Equivalencia Estructural de Segundo Orden
 
 Aunque los dos modelos anteriores permiten diseñar una carta equilibrada
-y ajustar el pedido óptimo de compra antes del evento, se plantean a dos
+y ajustar el pedido óptimo de compra antes del evento, se plantean dos
 imprevistos habituales: que un pico repentino de consumo agote antes del
 cierre alguna botella crítica detectada en el corte mínimo, o que
 determinados invitados soliciten adaptar un cóctel de la carta a una
@@ -278,7 +273,7 @@ mediante la similitud de Jaccard de segundo orden**, que mide el grado
 de solapamiento entre los conjuntos de acompañantes habituales de cada
 ingrediente. De este modo, si dos productos comparten prácticamente los
 mismos mezcladores, cítricos y licores complementarios a lo largo del
-catálogo, se comportan como «gemelos funcionales» dentro de la red. Al
+catálogo, actúan como "sustitutos ideales" dentro de la red. Al
 ordenar los candidatos disponibles según esta métrica, filtrando
 previamente el catálogo completo para emergencias en barra o el
 subconjunto no alcohólico para peticiones $0{,}0\,\%$, el modelo
@@ -290,7 +285,7 @@ manteniendo intacta la armonía de sabores con el resto de la receta.
 En este apartado, se definen los grafos, variables, funciones objetivo y
 restricciones de cada etapa del problema.
 
-### Definición del grafo valorado y métrica de desemejanza
+## Definición del grafo valorado y métrica de desemejanza
 
 Para modelizar la afinidad entre recetas, representamos el catálogo
 mediante un grafo simple no dirigido y valorado $G = (V, E, \delta)$, en
@@ -323,7 +318,7 @@ red conexa, restringimos el estudio a la componente conexa gigante
 $G_{gc} = (V_{gc}, E_{gc}, \delta)$, formada por $n = |V_{gc}|$
 cócteles.
 
-### Formulación del Árbol Soporte de Mínimo Peso (MST)
+## Formulación del Árbol Soporte de Mínimo Peso (MST)
 
 El problema consiste en encontrar un subgrafo parcial generador
 $H = (V_{gc}, T)$ con $T \subset E_{gc}$ que enlace todos los cócteles
@@ -341,7 +336,7 @@ partición primaria en $K$ familias se obtiene eliminando de él el
 subconjunto $T_{\text{cut}} \subset T$ integrado por las $K - 1$ aristas
 de mayor distancia $\delta(e)$.
 
-### Función de calidad de la partición: Modularidad $Q$
+## Función de calidad de la partición: Modularidad $Q$
 
 Como el corte directo sobre el árbol de soporte mínimo sufre el efecto
 cadena y descarta todas las aristas que quedan fuera del árbol
@@ -363,20 +358,15 @@ donde:
   ($c_u = c_v$) y $0$ en caso contrario.
 
 Maximizar $Q(\mathcal{C})$ permite identificar las comunidades con mayor
-cohesión interna relativa frente a una red aleatoria, de las cuales
-extraemos posteriormente los 15 cócteles de mayor grado inducido
-$d_{C^*}(u)$ para confeccionar la carta reducida $R$.
+cohesión interna relativa frente a una red aleatoria. De entre ellas,
+seleccionamos las tres familias con mayor ratio cócteles/botella (con al
+menos 30 recetas) y extraemos de cada comunidad $C_k$ los 5 cócteles de
+mayor grado inducido $d_{C_k}(u)$ para crear la carta reducida
+$R$ ($|R| = 15$).
 
-### Construcción de la red dirigida por capas
+## Construcción de la red dirigida por capas
 
-Para modelizar la capacidad operativa de la barra, partimos del conjunto
-$R$ formado por los 15 cócteles de la carta seleccionada y del conjunto
-$B$ de sus destilados o licores base principales. Cada receta $r \in R$
-se asocia a la botella con mayor cantidad media en onzas $\bar{d}_i$, es
-decir, $\text{base}(r) = \arg\max_{i \in I(r)} \bar{d}_i$. Por lo que
-definimos el conjunto $B = \{\text{base}(r) : r \in R\}$. Con estos
-elementos construimos una red de transporte dirigida
-$G' = (V', U', \mathbf{c})$ organizada en cuatro capas sucesivas:
+Para modelizar la capacidad operativa de la barra, partimos del conjunto $R$ formado por los 15 cócteles de la carta seleccionada y del conjunto $B$ de sus destilados o licores base principales. Para cada receta $r \in R$, denotamos por $I_{\text{alc}}(r) \subseteq I(r)$ el subconjunto de ingredientes alcohólicos (excluyendo mezcladores sin alcohol) y asociamos cada cóctel a la botella de mayor dosis media en onzas $\bar{d}_i$, es decir, $\text{base}(r) = \arg\max_{i \in I_{\text{alc}}(r)} \bar{d}_i$. Con ello definimos el conjunto $B = \{\text{base}(r) : r \in R\}$ y construimos una red de transporte dirigida $G' = (V', U', \mathbf{c})$ organizada en cuatro capas sucesivas:
 
 $$V' = \{s\} \cup B \cup R \cup \{t\}$$
 
@@ -403,7 +393,7 @@ enteras $c_{ij} \in \mathbb{Z}_{\ge 0}$.
     acotada por la demanda máxima prevista para ese cóctel durante el
     evento ($c_{rt} = D_{\max} = 10\text{ copas}$).
 
-### Formulación Primal de Programación Lineal
+## Formulación Primal de Programación Lineal
 
 Para formular el problema como un modelo de optimización lineal,
 definimos la variable de decisión $f_{ij} \ge 0$ como el número de copas
@@ -412,18 +402,16 @@ que retorna desde el sumidero hacia la fuente a través del arco ficticio
 $u_0 = (t, s)$. Con estas variables, el **Problema del Flujo Máximo**
 queda planteado como:
 
+$$
 \begin{aligned}
-
-
 \max_{\mathbf{f}, f_0} \quad & f_0 \\
-
-
 \text{sujeto a:} \quad & \sum_{b \in B} f_{sb} - f_0 = 0 && \text{(Balance en fuente } s\text{)} \\
 & f_{sb} - \sum_{r \in R : (b,r) \in U_2} f_{br} = 0, \quad \forall b \in B && \text{(Conservación en botellas } B\text{)} \\
 & f_{br} - f_{rt} = 0, \quad \forall r \in R, \; b = \text{base}(r) && \text{(Conservación en cócteles } R\text{)} \\
 & f_0 - \sum_{r \in R} f_{rt} = 0 && \text{(Balance en sumidero } t\text{)} \\
 & 0 \le f_{ij} \le c_{ij}, \quad \forall (i, j) \in U' && \text{(Cotas físicas de capacidad)}
 \end{aligned}
+$$ 
 
 De manera compacta, todas las ecuaciones de conservación anteriores
 pueden expresarse matricialmente como
@@ -432,7 +420,7 @@ retorno $u_0 = (t, s)$, donde
 $\mathbf{A} \in \{-1, 0, 1\}^{|V'| \times (|U'|+1)}$ corresponde a la
 **matriz de incidencia nodo-arco** del digrafo $G'$.
 
-### Propiedades estructurales y Dualidad Fuerte (Flujo Máximo y Corte Mínimo)
+## Propiedades estructurales y Dualidad Fuerte (Flujo Máximo y Corte Mínimo)
 
 La resolución exacta del modelo anterior se apoya en dos propiedades
 matemáticas fundamentales de las redes de flujo:
@@ -450,10 +438,10 @@ matemáticas fundamentales de las redes de flujo:
   servir fracciones de copa.
 - **Dualidad y Teorema del Flujo Máximo - Corte Mínimo:** si asociamos
   un potencial dual $u_i$ a cada vértice de la red $i \in V'$ (con
-  $u_s - u_t = 1$) y una variable dual $w_{ij} \ge 0$ a cada cotas de
+  $u_s - u_t = 1$) y una variable dual $w_{ij} \ge 0$ a cada cota de
   capacidad, el problema dual consiste en econtrar el $(s, t)$-corte
   $w^+(N) = \{(i,j) \in U' : i \in N, j \notin N\}$ (con $s \in N$ y
-  $t \notin N$) que tenga la menos capacidad acumulada posible:
+  $t \notin N$) que tenga la menor capacidad acumulada posible:
 
 $$\min_{u, w} \sum_{(i,j) \in U'} c_{ij} w_{ij} \quad \text{sujeto a } u_j - u_i + w_{ij} \ge 0 \; \forall (i,j) \in U', \quad u_s - u_t \ge 1, \quad w_{ij} \ge 0$$
 
@@ -468,7 +456,7 @@ $G'(\mathbf{f}^*)$ señala directamente los arcos que han quedado
 saturados ($f_{ij}^* = c_{ij}$) identificando qué destilado actúa como
 cuello de botella físico durante el evento.
 
-### Búsqueda de ingrediente sustitutos
+## Búsqueda de ingredientes sustitutos
 
 Para dar respuesta a los imprevistos en barra cuando se agota un
 ingrediente $g$ detectado en el corte mínimo $w^+(N^*)$, o cuando algún
@@ -492,7 +480,7 @@ Jaccard entre sus respectivas vecindades:
 $$S(g, v) = \frac{|\Gamma(g) \cap \Gamma(v)|}{|\Gamma(g) \cup \Gamma(v)|} \in [0, 1]$$
 
 Con esta métrica, tanto la elección del sustituto en barra
-($V_{\text{planB}}$) como la de la alternativa sin alcohol ($V_{0,0\%}$)
+($V_{\text{planB}}$) como la de la alternativa sin alcohol ($V_{0{,}0\%}$)
 consisten en elegir el candidato que maximiza dicha similitud dentro de
 su conjunto correspondiente:
 
@@ -526,25 +514,25 @@ vértices, las aristas y sus pesos a partir de los datos crudos:
     cócteles válidos sin repetición. Solo trazamos una arista entre dos
     recetas si comparten como mínimo dos ingredientes. En cada arista
     guardamos dos pesos: la distancia de Jaccard (para minimizar costes
-    en el árbol del soporte) y la similitud de Jaccard (para detectar
+    en el árbol soporte) y la similitud de Jaccard (para detectar
     comunidades mediante modularidad).
 3.  **Filtrado de nodos aislados:** eliminamos del grafo los cócteles
     que no comparten al menos dos ingredientes con ninguna otra receta
-    del catálogo que se quedan sin conexiones, de grado cero.
+    del catálogo que se quedan sin conexiones (grado cero).
 4.  **Extracción de la componente conexa gigante (**$G_{gc}$): como la
     construcción de un Árbol Soporte de Mínimo Peso exige que toda la
     red esté conectada, identificamos las distintas componentes conexas
-    del grado y nos quedamos con la de mayor tamaño.
+    del grafo y nos quedamos con la de mayor tamaño.
 
 El siguiente bloque de código automatiza todo el proceso de
-automatización de la red: lee el fichero original, depura las recetos
+construcción de la red: lee el fichero original, depura las recetas
 eliminando los elementos que no vamos a utilizar, construye el grafo
-valorado de similitud entre componentes y extrae su componente conexa
+valorado de similitud entre cócteles y extrae su componente conexa
 gigante junto con las métricas.
 
 ```{python}
 #| label: chunk1-construccion-grafo
-#| echo: false
+#| echo: true
 #| output: true
 
 import math
@@ -649,7 +637,7 @@ la componente conexa concentra el porcentaje de cócteles conectados y
 deja fuera pequeños grupos de 2 y 4 recetas. De este modo garantizamos
 la conectividad total que exige el algortimo de Kruskal.
 
-La siguiente figura muestra lel aspecto real de $G_{gc}$ antes de
+La siguiente figura muestra el aspecto real de $G_{gc}$ antes de
 aplicar ningún algoritmo de agrupamiento. Se destacan en rojo las 50
 aristas con mayor distancia de Jaccard ($\delta \ge 0{,}80$), que unen
 cócteles largos con muy pocos ingredientes en común.
@@ -706,7 +694,7 @@ plt.show()
 
 En primer lugar, aplicamos el algoritmo de Kruskal sobre la componente
 conexa gigante $G_{gc}$ utilizando como peso de arista la distancia de
-Jaccard $\delta(u, v)$. Depués ordenamos las aristas del árbol de mayor
+Jaccard $\delta(u, v)$. Después ordenamos las aristas del árbol de mayor
 a menor peso y eliminamos las $K - 1 = 7$ aristas más pesadas para
 dividir la red en $K = 8$ familias. Por último, aplicamos el algoritmo
 de Louvain sobre $G_{gc}$ ponderado por similitud
@@ -715,7 +703,7 @@ mediante la modularidad $Q$ y extraer la carta reducida de 15 cócteles.
 
 ```{python}
 #| label: chunk2-fase1-mst-louvain
-#| echo: false
+#| echo: true
 #| output: false
 
 import networkx as nx
@@ -737,40 +725,39 @@ for u, v, _ in aristas_cortadas:
 
 clusters_mst = sorted(nx.connected_components(T_cut), key=len, reverse=True)
 
-# 3. Auditoría mediante Modularidad Q (algoritmo de Louvain)
+# 3. Optimización mediante Modularidad Q (algoritmo de Louvain)
 comunidades_louvain = nx.community.louvain_communities(G_gc, weight="similitud", seed=42)
 comunidades_louvain = sorted(comunidades_louvain, key=len, reverse=True)
 
 modularidad_louvain = nx.community.modularity(G_gc, comunidades_louvain, weight="similitud")
 modularidad_mst = nx.community.modularity(G_gc, clusters_mst, weight="similitud")
 
-# 4. Selección de la carta reducida (15 cócteles más centrales de la Comunidad 4)
-comunidad_elegida = comunidades_louvain[3]
-subgrafo_com = G_gc.subgraph(comunidad_elegida)
-carta_grados = sorted(subgrafo_com.degree(), key=lambda x: x[1], reverse=True)[:15]
-carta_reducida = [nombre for nombre, _ in carta_grados]
-
 # Métricas auxiliares para el texto
 n_mst_1 = len(clusters_mst[0])
 bot_mst_1 = len(set().union(*(recetas[c] for c in clusters_mst[0])))
-n_com4 = len(comunidad_elegida)
-bot_com4 = len(set().union(*(recetas[c] for c in comunidad_elegida)))
-ratio_com4 = n_com4 / bot_com4
+
+pares_cortados_texto = "; ".join(
+    f"*{u}* – *{v}* ({d['weight']:.3f})".replace(".", ",")
+    for u, v, d in aristas_cortadas
+)
 ```
 
-El algoritmo de Kruskal obtiene un árbol soporte $T$ con exactamente
-$n - 1 =$ `{python} n_aristas_mst` aristas y un peso acumulado total de
-`{python} f"{peso_total_mst:.4f}".replace(".", ",")`. Para obtener las 8
-familias cortamos las 7 aristas de mayor distancia de Jaccard, cuyos
-pesos son
-`{python} ", ".join(f"{p:.3f}".replace(".", ",") for p in pesos_cortados)`.
+Para construir el árbol soporte $T$, el algoritmo de Kruskal parte de
+un bosque vacío, ordena las `{python} f"{m_gc:,}".replace(",", ".")`
+aristas de $G_{gc}$ por distancia de Jaccard creciente y va aceptando
+de forma voraz cada enlace siempre que no cierre ningún ciclo, hasta
+completar exactamente $n - 1 =$ `{python} n_aristas_mst` aristas con un
+peso acumulado total de
+`{python} f"{peso_total_mst:.4f}".replace(".", ",")`. A continuación,
+para dividir la red en $K = 8$ familias eliminamos las 7 aristas de
+mayor distancia del árbol: `{python} pares_cortados_texto`.
 
 Comprobamos en nuestros datos el problema de los empates de peso: cinco
 de las siete aristas eliminadas tienen exactamente el mismo peso
 ($0{,}800$) y las dos restantes coinciden en $0{,}778$. Esto ocurre
 porque muchas recetas de cinco o seis ingredientes comparten solo dos
 elementos con el resto del catálogo, generando varios enlaces con
-idéntica distancia de Jaccard. La siguiente table recoge el tamaño, el
+idéntica distancia de Jaccard. La siguiente tabla recoge el tamaño, el
 número de botellas distintas necesarias y el ratio cócteles/botella de
 cada familia resultante tras cortar el árbol.
 
@@ -801,7 +788,7 @@ Como se observa en la tabla, el corte directo del árbol mínimo sufre el
 **efecto cadena** (*single-linkage*). En lugar de repartir el catálogo
 en familias equilibradas, al eliminar las 7 aristas más pesadas solo se
 separan siete grupos residuales de uno o dos cócteles, mientras que la
-**Familia MST 1** sigue acumulando`{python} n_mst_1` recetas que
+**Familia MST 1** sigue acumulando `{python} n_mst_1` recetas que
 exigirían comprar `{python} bot_mst_1` botellas distintas. Esta división
 no sirve para montar una barra reducida, ya que ingredientes muy comunes
 como el zumo de limón o el vermut actúan como puentes y mantienen unidos
@@ -816,7 +803,7 @@ modularidad prácticamente nula ($Q =$
 `{python} f"{modularidad_mst:.4f}".replace(".", ",")`), mientras que
 Louvain alcanza una modularidad de $Q =$
 `{python} f"{modularidad_louvain:.4f}".replace(".", ",")`,
-separando`{python} len(comunidades_louvain)` comunidades bien
+separando `{python} len(comunidades_louvain)` comunidades bien
 diferenciadas.
 
 ```{python}
@@ -895,7 +882,7 @@ leyenda_louvain = [
 ]
 ax2.legend(handles=leyenda_louvain, loc="lower right", fontsize=8.5, frameon=True)
 ax2.set_title(
-    f"Auditoría con Louvain ({len(comunidades_louvain)} comunidades)\n(Partición equilibrada: Q = {modularidad_louvain:.4f})".replace(".", ","),
+    f"Optimización de la Modularidad con Louvain ({len(comunidades_louvain)} comunidades)\n(Partición equilibrada: Q = {modularidad_louvain:.4f})".replace(".", ","),
     fontsize=11.5, fontweight="bold"
 )
 ax2.axis("off")
@@ -906,7 +893,7 @@ plt.show()
 
 ```{python}
 #| label: chunk2b-seleccion-carta-variada
-#| echo: false
+#| echo: true
 #| output: false
 
 # Selección realista de la carta: 5 cócteles más centrales de las 3 comunidades
@@ -936,7 +923,7 @@ botellas_totales_carta = len(set().union(*(recetas[c] for c in carta_reducida)))
 ```
 
 Si se extrajera la carta completa de una única comunidad, la oferta del
-evento resultaría sería muy repetitiva al concentrarse casi en un solo
+evento resultaría muy repetitiva al concentrarse casi en un solo
 destilado. Para garantizar variedad real para los invitados,
 seleccionamos las tres familias con mejor aprovechamiento de botellas
 entre aquellas que superan las 30 recetas: `{python} nombres_top3`. De
@@ -986,10 +973,10 @@ plt.tight_layout()
 plt.show()
 ```
 
-## Fase 2: Cálculo de copas máximas y botellas necesarias.
+## Fase 2: Cálculo de copas máximas y botellas necesarias
 
 Una vez elegida la carta de 15 cócteles en la fase anterior, el
-siguiente paso es calcular cuántas copas totales podemos servir la barra
+siguiente paso es calcular cuántas copas totales puede servir la barra
 durante un evento privado y qué botellas exactas limitan el servicio.
 Para ello, el código lee las medidas reales del fichero original y
 calcula la dosis media en onzas líquidas de cada ingrediente.
@@ -1007,7 +994,7 @@ total).
 
 ```{python}
 #| label: chunk3-fase2-flujo
-#| echo: false
+#| echo: true
 #| output: false
 
 from fractions import Fraction
@@ -1142,12 +1129,26 @@ cubierta con `{python} n_bases` botellas base principales:
 `{python} resumen_bases_texto`. De este modo se consigue una barra
 compacta, coherente y variada para los invitados.
 
-Al ejecutar el algoritmo de Edmonds y Karp sobre el digrafo $G'$, el
-máximo de copas que podemos serivir es $f_0^* =$
-**`{python} flujo_max`** copas sobre las `{python} demanda_total` copas
-de demanda máxima. Gracias a que todas las capacidades son enteras y la
-matriz de incidencia es Totalmente Unimodular (TUM), la solución óptima
-asigna directamente cantidades enteras de copas.
+Para resolver el problema de Flujo Máximo sobre el digrafo $G'$, el
+algoritmo de Edmonds y Karp parte del flujo nulo ($\mathbf{f}^0 = \mathbf{0}$)
+y busca de forma iterativa en la red residual $G'(\mathbf{f}^k)$ el
+camino aumentante con menor número de arcos mediante búsqueda en anchura
+(BFS). Dada la estructura en cuatro capas de nuestra barra, cada camino
+aumentante tiene longitud mínima de 3 arcos
+($s \to \text{BOT} \to \text{COC} \to t$): en cada iteración se envía
+el máximo número de copas permitido por el cuello de botella del camino
+(el mínimo entre las dosis restantes de la botella y la demanda
+pendiente del cóctel) y se actualizan las capacidades residuales. El
+proceso se detiene cuando ya no existe ningún camino aumentante desde
+$s$ hasta $t$ en la red residual final $G'(\mathbf{f}^*)$. En ese punto,
+el conjunto de nodos alcanzables (etiquetados) desde la fuente define
+directamente $N^*$, y los arcos saturados que salen de $N^*$ hacia
+$V' \setminus N^*$ conforman el corte mínimo $w^+(N^*)$.
+Al aplicar este proceso a nuestra red, el máximo de copas que podemos
+servir es $f_0^* =$ **`{python} flujo_max`** sobre las
+`{python} demanda_total` copas de demanda máxima, obteniendo
+directamente valores enteros gracias a que la matriz de incidencia es
+Totalmente Unimodular (TUM).
 
 La siguiente tabla muestra cuánto se aprovecha cada destilado base en
 esta solución óptima.
@@ -1194,13 +1195,13 @@ de suministro saturados correspondientes a `{python} cuellos_texto`,
 junto con `{python} len(arcos_demanda_corte)` arcos de demanda que han
 llegado al tope de `{python} DEMANDA_MAX` copas por receta.
 
-Esta resultado es importante para organizar las compras del evento.
+Este resultado es importante para organizar las compras del evento.
 Mientras que `{python} cuellos_texto` actúa como el cuello de botella
 físico que limita el total servido (cuyas dosis disponibles pueden
 repartirse de forma equilibrada entre sus cócteles asociados en barra),
 las botellas con menos recetas asignadas dejan dosis sin gastar:
 `{python} excedentes_texto`. La siguiente figura representa la red
-completa en el óptimo respetando la el código de colores: los nodos
+completa en el óptimo respetando el código de colores: los nodos
 alcanzables desde el almacén ($N^*$) aparecen en azul, los nodos de
 $V' \setminus N^*$ en gris oscuro, los arcos del corte mínimo en verde
 discontinuo y los arcos con flujo parcial en rojo.
@@ -1307,10 +1308,10 @@ plt.show()
 ```
 
 Como comprar dos botellas de cada destilado solo permite
-servir`{python} flujo_max` de las `{python} demanda_total` copas
+servir `{python} flujo_max` de las `{python} demanda_total` copas
 posibles y deja líquido sin usar en las botellas con menos demanda,
-analizamos cómo aumento el servicio al reforzar el destilado que actúa
-como cuello de botella. El siguiente table simula distintos escenarios
+analizamos cómo aumenta el servicio al reforzar el destilado que actúa
+como cuello de botella. La siguiente tabla simula distintos escenarios
 de compra para `{python} botellas_cuello[0]` y calcula el pedido mínimo
 exacto de botellas que permite satisfacer el 100 % de la demanda del
 evento sin comprar de más.
@@ -1366,7 +1367,7 @@ Markdown(tabla_sens_md)
 ```
 
 Como se ve en la tabla, cada ampliación del stock de
-`{python} destilado_critico` desbloquea nuevas copas hasta llegar las
+`{python} destilado_critico` desbloquea nuevas copas hasta llegar a las
 `{python} n_bot_opt_crit` botellas, punto exacto en el que el corte
 mínimo pasa de los arcos de suministro a los arcos de demanda y la barra
 consigue cubrir las `{python} demanda_total` copas previstas. Aplicando
@@ -1375,7 +1376,7 @@ innecesarios, el pedido óptimo para el evento queda fijado en
 `{python} total_botellas_opt` botellas en total:
 `{python} resumen_pedido_opt`.
 
-## Fase 3: Sustitución de ingredientes agotados y opciones sin alcohol.
+## Fase 3: Sustitución de ingredientes agotados y opciones sin alcohol
 
 Incluso con una compra bien calculada, durante un evento real pueden
 producirse picos imprevistos de consumo que agoten la botella crítica
@@ -1388,11 +1389,11 @@ corte mínimo de la Fase 2 (`{python} destilado_critico`) como
 ingrediente agotado $g$. Sobre él medimos la similitud de Jaccard de
 segundo orden $S(g, v)$ frente a dos conjuntos de candidatos: el resto
 de ingredientes frecuentes del catálogo (Plan B en barra) y el
-subconjunto de ingredientes sin alcohol
+subconjunto de ingredientes sin alcohol.
 
 ```{python}
 #| label: chunk4-fase3-equivalencia
-#| echo: false
+#| echo: true
 #| output: false
 
 # 1. Grafo de co-ocurrencia de ingredientes G_ing = (V_ing, E_ing)
@@ -1452,7 +1453,7 @@ vecinos_b = set(G_ing.neighbors(mejor_plan_b))
 comunes_gb = vecinos_g & vecinos_b
 ```
 
-El grado de ingredientes resultante reúne `{python} n_nodos_ing`
+El grafo de ingredientes resultante reúne `{python} n_nodos_ing`
 ingredientes distintos unidos por
 `{python} f"{n_aristas_ing:,}".replace(",", ".")` enlaces de aparición
 conjunta. La siguiente tabla recoge los cinco mejores sustitutos
@@ -1462,7 +1463,7 @@ $S(g, v)$.
 
 ```{python}
 #| label: tbl-fase3-ranking
-#| tbl-cap: "Top 5 de sustitutos funcionales (Plan B) y alternativas sin alcohol ($0{,}0\\,\\%$) para el destilado crítico según la similitud de Jaccard de segundo orden $S(g, v)$."
+#| tbl-cap: "Top 5 de sustitutos funcionales (Plan B) y alternativas sin alcohol (0,0%) para el destilado crítico según la similitud de Jaccard de segundo orden $S(g, v)$."
 #| echo: false
 
 from IPython.display import Markdown
@@ -1486,7 +1487,7 @@ Markdown(tabla_f3_md)
 Los resultados de la tabla confirman la utilidad práctica de comparar
 vecindarios de acompañantes. Si se agota `{python} ingrediente_agotado`,
 los dos productos que comparten más mezcladores habituales en todo el
-recetario son**`{python} mejor_plan_b`** ($S =$
+recetario son **`{python} mejor_plan_b`** ($S =$
 `{python} f"{sim_plan_b:.4f}".replace(".", ",")`, compartiendo
 `{python} len(comunes_gb)` acompañantes habituales) y
 **`{python} segundo_plan_b`** ($S =$
@@ -1500,17 +1501,17 @@ la barra diseñado en la Fase 2. En cuanto a las peticiones sin alcohol,
 compatibilidad con los mismos mezcladores que acompañan habitualmente al
 destilado original.
 
-La siguiente figura resume visualmente ambos resultados: el gráfico de
-la izuierda muestra la conexión compartida entre
+La siguiente figura muestra ambos resultados: el gráfico de
+la izquierda muestra la conexión compartida entre
 `{python} ingrediente_agotado` y su sustituto óptimo
-`{python} mejor_plan_b` a través de sis 10 acompañantes comunes más
+`{python} mejor_plan_b` a través de sus 10 acompañantes comunes más
 frecuentes, mientras que el gráfico de la derecha compara las
 puntuaciones de similitud de los mejores candidatos en barra y sin
 alcohol.
 
 ```{python}
 #| label: fig-fase3-equivalencia
-#| fig-cap: "Equivalencia estructural para el ingrediente crítico: vecindad compartida con el sustituto óptimo (izquierda) y ranking de similitud de Jaccard de segundo orden para Plan B y versión $0{,}0\\,\\%$ (derecha)."
+#| fig-cap: "Equivalencia estructural para el ingrediente crítico: vecindad compartida con el sustituto óptimo (izquierda) y ranking de similitud de Jaccard de segundo orden para Plan B y versión 0,0% (derecha)."
 #| echo: false
 
 import matplotlib.pyplot as plt
@@ -1549,7 +1550,7 @@ for m in top_comunes:
     ax1.text(x, y + 0.035, m, ha="center", va="bottom", fontsize=8.2, fontweight="bold", color="#1e293b")
 
 ax1.set_title(
-    f"Vecindad compartida: '{ingrediente_agotado}' vs '{mejor_plan_b}'\n({len(comunes_gb)} acompañantes comunes; S = {sim_plan_b:.4f})".replace(".", ","),
+    f"Vecindad compartida: '{ingrediente_agotado}' vs '{mejor_plan_b}'\n({len(comunes_gb)} acompañantes comunes, S = {sim_plan_b:.4f})".replace(".", ","),
     fontsize=11, fontweight="bold"
 )
 ax1.set_xlim(-0.35, 2.35)
@@ -1602,7 +1603,7 @@ para la coctelería de catering planteada al inicio del trabajo.
   cientos de botellas, la agrupación del catálogo permite ofrecer a los
   invitados una carta cerrada de **15 cócteles clásicos** repartidos en
   tres familias distintas. Toda esta oferta funciona con únicamente
-  **`{python} n_bases`destilados principales** (`gin`, `light rum` y
+  **`{python} n_bases` destilados principales** (`gin`, `light rum` y
   `blanco tequila`) y un conjunto reducido de
   `{python} botellas_totales_carta` ingredientes totales compartidos,
   manteniendo variedad real en la carta sin disparar el coste de compra
@@ -1637,9 +1638,8 @@ para la coctelería de catering planteada al inicio del trabajo.
   **`{python} segundo_00`** permite conservar la armonía con el resto de
   ingredientes de la receta original.
 
-En conclusión, nuestra propuesta permite al local profesionalizar su
-servicio de catering con criterios cuantitativos: se reduce
-drásticamente el desperdicio de botellas abiertas, se ajusta la compra a
-la demanda real de cada destilado y se da al personal de barra de una
-guía rápida para responder a roturas de stock o adaptaciones sin alcohol
-durante el evento.
+En resumen, con este análisis el local puede organizar su servicio de
+catering apoyándose en datos reales, reduce el desperdicio de botellas
+abiertas, ajusta la compra a lo que de verdad se va a consumir de cada
+destilado y ofrece al equipo de barra un criterio rápido para resolver
+roturas de stock o peticiones sin alcohol durante la noche.
