@@ -1,4 +1,150 @@
+/*-- scss:defaults --*/
+$primary: #1e3a5f;
+$link-color: #0284c7;
+$body-color: #1e293b;
+$font-size-root: 16px;
+
 /*-- scss:rules --*/
+
+/* 1. Barra superior de color y cabecera del título */
+#title-block-header {
+  border-top: 4px solid #1e3a5f;
+  padding-top: 1.5rem;
+  margin-bottom: 2.2rem;
+}
+
+#title-block-header .title {
+  color: #0f172a;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.4rem;
+}
+
+#title-block-header .subtitle {
+  color: #475569;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.15rem;
+  margin-bottom: 1.2rem;
+}
+
+/* 2. Tarjeta limpia para Autores y Fecha */
+.quarto-title-meta {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 1rem 1.3rem;
+  margin-top: 1rem;
+}
+
+.quarto-title-meta-heading {
+  color: #64748b !important;
+  font-weight: 600 !important;
+  font-size: 0.78rem !important;
+  letter-spacing: 0.05em;
+}
+
+/* 3. Logo fijo encima de "Contenido" y estilo del índice lateral */
+#TOC::before {
+  content: "";
+  display: block;
+  height: 150px;
+  margin: 0 auto 18px auto;
+  background-image: url("logo.jpeg"); /* cambia a .jpg si tu archivo es jpg */
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+#toc-title {
+  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #475569;
+  margin-bottom: 0.6rem;
+}
+
+.sidebar nav[role="doc-toc"] ul > li > a.active {
+  background-color: #f0f9ff;
+  border-left: 3px solid #0284c7 !important;
+  color: #0369a1 !important;
+  font-weight: 600;
+  border-radius: 0 4px 4px 0;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+}
+
+/* 4. Títulos de sección (h1 y h2) */
+h1, .h1 {
+  color: #1e3a5f;
+  font-weight: 700;
+  border-left: 4px solid #0284c7;
+  padding-left: 0.75rem;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.35rem;
+  margin-top: 2.6rem;
+  margin-bottom: 1.2rem;
+}
+
+h1 .header-section-number {
+  color: #0284c7;
+  margin-right: 0.35rem;
+}
+
+h2, .h2 {
+  color: #1e3a5f;
+  font-weight: 600;
+  margin-top: 2rem;
+  margin-bottom: 0.85rem;
+}
+
+/* 5. Lectura más cómoda (texto justificado e interlineado) */
+main p {
+  text-align: justify;
+  line-height: 1.68;
+}
+
+/* 6. Tablas con aspecto académico */
+table {
+  border-collapse: collapse;
+  margin: 1.5rem auto;
+  font-size: 0.94rem;
+}
+
+table thead th {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-top: 2px solid #1e3a5f !important;
+  border-bottom: 2px solid #cbd5e1 !important;
+  font-weight: 600;
+  padding: 0.65rem 0.8rem;
+}
+
+table tbody td {
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+/* 7. Botón desplegable "Ver código Python" más discreto */
+details.code-fold > summary {
+  color: #0369a1;
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 0.25rem 0.6rem;
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 6px;
+  display: inline-block;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+}
+
+/* 8. Ajuste automático de figuras y pies de figura */
 .cell-output-display img,
 figure img {
   max-width: 100% !important;
@@ -9,4 +155,10 @@ figure img {
 
 .cell-output-display {
   overflow-x: visible !important;
+}
+
+figcaption, .table caption {
+  color: #64748b;
+  font-size: 0.88rem;
+  margin-top: 0.5rem;
 }
